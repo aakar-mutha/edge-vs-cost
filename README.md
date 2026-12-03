@@ -255,7 +255,7 @@ steps and is git-ignored.
 | Python | 3.12 (`requires-python >= 3.12`) | 3.12 |
 | Package manager | [uv](https://docs.astral.sh/uv/) ≥ 0.8 (or `pip install -r requirements.txt`) | uv 0.8 |
 | C++ compiler | g++/clang++ with C++17 (`make -C cpp`), or MSVC 2022 Build Tools (`cpp\build.bat`; the DLL architecture must match the Python interpreter) | MSVC 2022 Build Tools |
-| Key libraries | numpy 2.x, pandas 2.2–2.x (**not** 3.x), scipy, scikit-learn, LightGBM 4.x, pyarrow, matplotlib | numpy 2.5, pandas 2.3, scipy 1.18, scikit-learn 1.9, LightGBM 4.7, pyarrow 25, matplotlib 3.11 |
+| Key libraries | numpy 2.x, pandas 2.2–2.x (**not** 3.x), scipy, scikit-learn, LightGBM 4.x, pyarrow, matplotlib | numpy 2.5, pandas 2.3, scipy 1.18, scikit-learn 1.9, LightGBM 4.7, pyarrow 26, matplotlib 3.11 |
 | Hardware | 4 cores, 8 GB RAM (synthetic mode) | 12 cores (Snapdragon X Elite), 32 GB RAM |
 | Disk | < 200 MB (synthetic) | several GB with all raw and clean bars, features and intermediates (approx.) |
 | LaTeX (optional) | TeX Live / MiKTeX with `pgfplots`, `natbib`, `booktabs`, `tabularx`, `adjustbox`, `xurl` | — |

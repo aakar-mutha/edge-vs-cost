@@ -19,7 +19,8 @@ abstract: >-
 authors:
   - family-names: Mutha
     given-names: Aakar
-version: 0.1.0
+    orcid: "https://orcid.org/0009-0001-4041-0878"
+version: 1.0.0
 license: MIT
 repository-code: "https://github.com/aakar-mutha/edge-vs-cost"
 url: "https://github.com/aakar-mutha/edge-vs-cost"
@@ -37,6 +38,7 @@ preferred-citation:
   authors:
     - family-names: Mutha
       given-names: Aakar
+      orcid: "https://orcid.org/0009-0001-4041-0878"
   year: 2026
   month: 11
   license: CC-BY-4.0

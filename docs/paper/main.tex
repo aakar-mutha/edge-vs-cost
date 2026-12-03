@@ -245,9 +245,9 @@ replication (E5, E13) and the forward check (E9).
 equity bars are already back-adjusted for splits and bonuses. For example, BAJFINANCE
 reflects its 2025 split and bonus, and TATASTEEL's 2021 bars trade near INR~84,
 consistent with its 2022 1:10 split. Across the 36 sector stocks, including names with
-known 2021--2026 splits or bonuses, no overnight gap exceeds 15\%. We cross-checked all
-sector closes on 2026-10-19 against the NSE UDiFF cash bhavcopy; the differences range
-from $0\%$ to $-0.88\%$.
+known 2021--2026 splits or bonuses, no overnight gap exceeds 15\%. We cross-checked the 35 sector closes present on 2026-10-19 (BOSCHLTD has no bar on that
+date) against the NSE UDiFF cash bhavcopy; the differences range from $-0.88\%$ to
+$+0.23\%$.
 
 \paragraph{Bank universe.} Twelve Bank Nifty constituents: HDFCBANK, ICICIBANK, SBIN,
 KOTAKBANK, AXISBANK, INDUSINDBK, BANKBARODA, PNB, AUBANK, FEDERALBNK, CANBK and
@@ -1445,8 +1445,9 @@ licensed Kotak Neo 1-minute bars are not redistributed, and the statement gives 
 to rebuild them. Without any vendor data,
 \path{scripts/paper/run_all.py} \texttt{-{}-mode synthetic} runs the full pipeline and the
 permutation audit on generated data.
-Experiments E1--E11 were generated from commit \texttt{828eb84}, with all 64 tests
-passing. E12--E18 and Figure~\ref{fig:null} are produced by
+Experiments E1--E11 were generated from development commit \texttt{828eb84} (64 tests
+passing; the public replication package runs 53 tests after dropping the excluded news
+module). E12--E18 and Figure~\ref{fig:null} are produced by
 \path{scripts/paper/e12_m4_panel.py}, \path{scripts/paper/e13_null_sectors.py},
 \path{scripts/paper/e14_surface.py}, \path{scripts/paper/e15_fill_spread.py},
 \path{scripts/paper/e16_synthetic_null.py},
