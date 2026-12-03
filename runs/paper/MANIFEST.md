@@ -1,6 +1,6 @@
 # Paper outputs manifest
 
-Built 2026-12-03 16:48; commit adfb503.
+Built 2026-12-03 16:57; commit 021ccec.
 
 ## Scripts
 
@@ -57,7 +57,7 @@ Built 2026-12-03 16:48; commit adfb503.
 
 | file | sha256 (12) |
 |---|---|
-| docs/paper/main.tex | f3c43655b05c |
+| docs/paper/main.tex | 7a15f1edb1fb |
 | docs/paper/fig_null.tex | b478bf58a0d2 |
 | docs/paper/references.bib | 712c636ca42e |
 | docs/paper/preregistration_2026-12-07.md | 3526920db101 |
