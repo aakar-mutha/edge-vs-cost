@@ -1,0 +1,242 @@
+sectors:
+  IT:
+  - TCS
+  - INFY
+  - HCLTECH
+  - WIPRO
+  - TECHM
+  - LTM
+  - MPHASIS
+  - PERSISTENT
+  - COFORGE
+  - OFSS
+  - KPITTECH
+  - TATAELXSI
+  AUTO:
+  - MARUTI
+  - M&M
+  - BAJAJ-AUTO
+  - EICHERMOT
+  - HEROMOTOCO
+  - TVSMOTOR
+  - ASHOKLEY
+  - BHARATFORG
+  - MOTHERSON
+  - BOSCHLTD
+  - SONACOMS
+  - TIINDIA
+  PHARMA:
+  - SUNPHARMA
+  - DRREDDY
+  - CIPLA
+  - DIVISLAB
+  - LUPIN
+  - AUROPHARMA
+  - ZYDUSLIFE
+  - TORNTPHARM
+  - ALKEM
+  - BIOCON
+  - GLENMARK
+  - LAURUSLABS
+  METALS:
+  - TATASTEEL
+  - JSWSTEEL
+  - HINDALCO
+  - VEDL
+  - SAIL
+  - JINDALSTEL
+  - NMDC
+  - NATIONALUM
+  - HINDZINC
+  - APLAPOLLO
+  - COALINDIA
+symbols:
+  TCS:
+    segment: nse_cm
+    token: '11536'
+    bhav_close: 2460.9
+  INFY:
+    segment: nse_cm
+    token: '1594'
+    bhav_close: 1130.7
+  HCLTECH:
+    segment: nse_cm
+    token: '7229'
+    bhav_close: 1379.9
+  WIPRO:
+    segment: nse_cm
+    token: '3787'
+    bhav_close: 182.14
+  TECHM:
+    segment: nse_cm
+    token: '13538'
+    bhav_close: 1779.1
+  LTM:
+    segment: nse_cm
+    token: '17818'
+    bhav_close: 4264.9
+  MPHASIS:
+    segment: nse_cm
+    token: '4503'
+    bhav_close: 2500.0
+  PERSISTENT:
+    segment: nse_cm
+    token: '18365'
+    bhav_close: 5690.0
+  COFORGE:
+    segment: nse_cm
+    token: '11543'
+    bhav_close: 1925.0
+  OFSS:
+    segment: nse_cm
+    token: '10738'
+    bhav_close: 10214.0
+  KPITTECH:
+    segment: nse_cm
+    token: '9683'
+    bhav_close: 536.95
+  TATAELXSI:
+    segment: nse_cm
+    token: '3411'
+    bhav_close: 3790.0
+  MARUTI:
+    segment: nse_cm
+    token: '10999'
+    bhav_close: 11475.0
+  M&M:
+    segment: nse_cm
+    token: '2031'
+    bhav_close: 2907.0
+  BAJAJ-AUTO:
+    segment: nse_cm
+    token: '16669'
+    bhav_close: 10287.0
+  EICHERMOT:
+    segment: nse_cm
+    token: '910'
+    bhav_close: 7349.0
+  HEROMOTOCO:
+    segment: nse_cm
+    token: '1348'
+    bhav_close: 5230.0
+  TVSMOTOR:
+    segment: nse_cm
+    token: '8479'
+    bhav_close: 4074.0
+  ASHOKLEY:
+    segment: nse_cm
+    token: '212'
+    bhav_close: 147.72
+  BHARATFORG:
+    segment: nse_cm
+    token: '422'
+    bhav_close: 1798.6
+  MOTHERSON:
+    segment: nse_cm
+    token: '4204'
+    bhav_close: 158.15
+  BOSCHLTD:
+    segment: nse_cm
+    token: '2181'
+    bhav_close: 45195.0
+  SONACOMS:
+    segment: nse_cm
+    token: '4684'
+    bhav_close: 794.0
+  TIINDIA:
+    segment: nse_cm
+    token: '312'
+    bhav_close: 2170.0
+  SUNPHARMA:
+    segment: nse_cm
+    token: '3351'
+    bhav_close: 1743.0
+  DRREDDY:
+    segment: nse_cm
+    token: '881'
+    bhav_close: 1242.5
+  CIPLA:
+    segment: nse_cm
+    token: '694'
+    bhav_close: 1324.1
+  DIVISLAB:
+    segment: nse_cm
+    token: '10940'
+    bhav_close: 9087.0
+  LUPIN:
+    segment: nse_cm
+    token: '10440'
+    bhav_close: 1939.2
+  AUROPHARMA:
+    segment: nse_cm
+    token: '275'
+    bhav_close: 1621.4
+  ZYDUSLIFE:
+    segment: nse_cm
+    token: '7929'
+    bhav_close: 1113.9
+  TORNTPHARM:
+    segment: nse_cm
+    token: '3518'
+    bhav_close: 4558.7
+  ALKEM:
+    segment: nse_cm
+    token: '11703'
+    bhav_close: 5004.0
+  BIOCON:
+    segment: nse_cm
+    token: '11373'
+    bhav_close: 340.0
+  GLENMARK:
+    segment: nse_cm
+    token: '7406'
+    bhav_close: 2210.2
+  LAURUSLABS:
+    segment: nse_cm
+    token: '19234'
+    bhav_close: 2069.0
+  TATASTEEL:
+    segment: nse_cm
+    token: '3499'
+    bhav_close: 174.04
+  JSWSTEEL:
+    segment: nse_cm
+    token: '11723'
+    bhav_close: 1241.3
+  HINDALCO:
+    segment: nse_cm
+    token: '1363'
+    bhav_close: 900.45
+  VEDL:
+    segment: nse_cm
+    token: '3063'
+    bhav_close: 243.2
+  SAIL:
+    segment: nse_cm
+    token: '2963'
+    bhav_close: 168.97
+  JINDALSTEL:
+    segment: nse_cm
+    token: '6733'
+    bhav_close: 1041.8
+  NMDC:
+    segment: nse_cm
+    token: '15332'
+    bhav_close: 70.5
+  NATIONALUM:
+    segment: nse_cm
+    token: '6364'
+    bhav_close: 318.0
+  HINDZINC:
+    segment: nse_cm
+    token: '1424'
+    bhav_close: 538.4
+  APLAPOLLO:
+    segment: nse_cm
+    token: '25780'
+    bhav_close: 2144.6
+  COALINDIA:
+    segment: nse_cm
+    token: '20374'
+    bhav_close: 411.7
+source: NSE UDiFF bhavcopy 2026-10-19

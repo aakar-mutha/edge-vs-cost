@@ -1,0 +1,1547 @@
+\documentclass[11pt]{article}
+
+% ---------------------------------------------------------------------------
+% Packages
+% ---------------------------------------------------------------------------
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{adjustbox}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{pgfplots}
+\usepgfplotslibrary{groupplots}
+\pgfplotsset{compat=1.18}
+\usepackage[authoryear,round]{natbib}
+\usepackage{setspace}
+\usepackage[hidelinks]{hyperref}
+\usepackage{xurl}
+
+\setstretch{1.1}
+\setlist{itemsep=2pt,topsep=4pt}
+\setlength{\emergencystretch}{1.5em}
+\renewcommand{\arraystretch}{1.12}
+
+% ---------------------------------------------------------------------------
+% Macros
+% ---------------------------------------------------------------------------
+\newcommand{\code}[1]{\texttt{\detokenize{#1}}}
+\newcommand{\bps}{\,bps}
+\newcommand{\tabnote}[1]{\par\smallskip\begin{minipage}{\linewidth}\footnotesize #1\end{minipage}}
+\newcommand{\TBD}[1]{\textcolor{red}{[#1]}}
+\newcolumntype{R}{>{\raggedleft\arraybackslash}X}
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+
+\title{Random Scores Earn a Sharpe of 0.75:\\
+A Permutation Audit for Bar-Level Backtests,\\
+and the Edge-versus-Cost Gap in NSE Equities\thanks{Replication package (code, experiment
+reports, output hashes and the pre-registration):
+\url{https://github.com/aakar-mutha/edge-vs-cost}. Data sources and access
+are documented in \path{docs/DATA_AVAILABILITY.md}; see also the Reproducibility section at
+the end of the paper.}}
+\author{Aakar Mutha}
+\date{November 2026}
+
+\begin{document}
+\maketitle
+
+% ===========================================================================
+\begin{abstract}
+\noindent
+We run a cheap audit on our own backtests. Each day we randomly permute the scores
+across stocks and re-run the backtest unchanged. The resulting Sharpe ratio is what the
+simulator produces when there is no signal. For a daily reversal book entered with
+passive limit orders that fill when a 1-minute bar touches the limit, 200 permutations
+earn a mean out-of-sample gross Sharpe of 0.75 on 12 NSE banks. That is nearly half of
+the actual book's 1.60, which sits only at the 93rd percentile of the null ($p=0.075$).
+Under market entry the same null is 0.11. On 36 stocks the
+rule never saw, the pooled limit-entry null is 0.86 and the market-entry null is
+$-0.05$; against the latter, the pooled market book beats all 200 permutations. Across
+sectors the null varies fivefold, and it equals, within 0.2\bps{} a day, the simulator's
+per-order fill gain times turnover; bar-based spread proxies do not explain that gain.
+On synthetic 1-minute bars, a driftless random walk gives a zero null by optional
+stopping, while a bar-calibrated bid-ask bounce reproduces 77\% of the real null
+($\mathbb{E}[A]\approx (s/2)\,p_\text{touch}$); decomposing all 53,728 out-of-sample
+orders shows that same-session touch fills pay uniformly across sectors while overnight
+tail losses set the sector ranking. The audit needs no data beyond the backtest and
+carries over to any simulator that fills passive orders on bar touches.
+
+The paper's main evidence is that rule's signal, frozen on banks and applied to 36
+unseen IT, Auto and Pharma F\&O stocks. Because the rule's parameters were themselves
+chosen on bank data, we claim that the signal replicates, not the strategy. The frozen
+cell earns a pooled gross Sharpe of 1.84 ($t=2.76$) over 567 out-of-sample days and
+beats all 200 permutations of its own score, and 17 of the 18 cells of the
+$k_\text{in}\times k_\text{out}$ surface around it are positive (median 1.49). Its
+break-even, however, is only 7.87\bps{} per round trip, and the median across the
+surface is 6.9\bps. An overnight long--short book has to be built from futures,
+because Indian retail investors cannot hold cash shorts overnight. At 2026 securities
+transaction tax (STT) rates, statutory charges plus brokerage alone cost 6.6\bps{} in
+futures, which leaves 1.3\bps{} for spread, impact and roll. A cash-delivery
+implementation would pay about 24\bps, and it would lose 9\bps{} a day.
+
+No intraday horizon from 1 to 60 minutes reaches the 6.5\bps{} cost reference, which is
+why only the 1-day cross-sectional horizon survives to the main tests. An appendix
+documents the same gap for intraday machine-learning models on the 12 banks: LightGBM
+and logistic regression match each other in 15-minute rank skill (IC 0.044 versus
+0.042), yet neither trades profitably after costs. Bank daily books break even at
+10.2--11.7\bps. We treat them only as supporting evidence, because their signal family
+was screened on full-sample data. Deflated over the 156-configuration grid that
+produced them, their Sharpe ratio has a DSR of 0.16--0.19. The 1,378-trial count is
+reported only as a worst-case sensitivity (0.07--0.09). Skipping the decision bar
+entirely preserves 94--96\% of the pre-break bank gross edge, ruling out single-bar
+bounce and placing the reversal in the final five minutes of continuous trading. The
+bank book stayed positive in the first 44 sessions of Phase~1 of NSE's 3 August 2026
+closing auction (net Sharpe 1.62 at the new 15:04 decision bar, 0.69 at the auction
+price), while the non-bank books turned negative over 55 sessions. Both post-break
+samples are underpowered. SEBI's partial reversal of the schedule on 7 December 2026
+sets up a pre-registered A--B--A test.
+
+\medskip
+\noindent\textbf{Keywords:} backtest overfitting, permutation test, limit-order fill
+bias, transaction costs, short-term reversal, closing auction, National Stock Exchange
+of India.
+
+\noindent\textbf{JEL:} G12, G14, C52, C58.
+\end{abstract}
+
+% ===========================================================================
+\section{Introduction}
+\label{sec:intro}
+
+A backtest Sharpe ratio mixes three things: skill in the signal, return the simulator
+manufactures, and multiple-testing luck. This paper is about separating them on
+5 years of 1-minute OHLCV bars from 48 liquid Indian equities. We claim no tradable
+strategy. For every strategy we report its \emph{break-even round-trip cost} and its
+net performance at a fixed 6.5\bps{} reference cost (\code{ALLIN65}). We then ask
+how 6.5\bps{} compares with what a retail book actually pays (Section~\ref{sec:cost}).
+
+Our findings, in order of how far we think they generalise:
+
+\begin{enumerate}[label=\arabic*.]
+  \item \textbf{A free permutation audit for bar-level fills (Section~\ref{sec:audit}).}
+  Within-day random permutations of the scores keep everything in the backtest except
+  the signal. Under passive limit entry with fills on bar touches, random scores earn
+  a mean out-of-sample gross Sharpe of 0.754 on banks, against 0.114 under market
+  entry. The actual limit book's 1.60 sits at the 93rd percentile of its null
+  (Figure~\ref{fig:null}). On the 36 unseen non-bank stocks the
+  pooled nulls are 0.860 under limit entry and $-0.048$ under market
+  entry. The artifact shrinks steadily as we require the
+  bar to trade 2 or 5\bps{} beyond the limit before a fill. About 0.71 of the 0.75
+  remains after removing overnight index timing, so the artifact is mostly
+  stock-level bounce capture. Its size across sectors (IT 0.16, Auto 0.55, Pharma
+  0.85) is the per-order fill gain times turnover, almost exactly, but that gain does
+  not track bar-based spread estimates (E15). On synthetic bars, a random walk gives a
+  zero null and a bid-ask bounce calibrated from the bars gives about 77\% of the real
+  one (E16), so the level is derived, not just measured. The sector ranking is set by
+  orders left unfilled overnight, which the model does not capture (E17). A researcher
+  can run the audit on their own backtest with no extra data.
+
+  \item \textbf{The cleanest test: a frozen signal on 36 unseen stocks (Section~\ref{sec:e5}).}
+  We froze the bank rule (\code{last30} reversal, ranked at 15:19, $k_\text{in}=3$,
+  $k_\text{out}=5$) and its code before fetching the sector data. That removes
+  stock-selection bias but not parameter-selection bias, because $k$ 3/5 came from a
+  sweep on bank data. We therefore claim only that the \emph{signal} replicates. The
+  out-of-sample \code{last30} IC is positive and significant in all three sectors,
+  the frozen cell beats all 200 permutations of its score ($p=0.005$), and 17 of 18
+  cells of the $k_\text{in}\times k_\text{out}$ surface have positive pooled gross
+  Sharpe (median 1.49; the frozen cell, 1.84, ranks 6th). Whether a
+  \emph{strategy} clears cost depends on the cell: break-evens across the surface have
+  a median of 6.9\bps{} and a maximum of 8.7\bps.
+
+  \item \textbf{The cost reference is a floor, not a cushion (Section~\ref{sec:cost}).}
+  The daily book holds both legs overnight, so in practice it must be built from
+  futures; the simulator already treats it as a futures proxy. At STT of 0.05\% on
+  futures sales (effective 1 April 2026), statutory charges plus a discount broker's
+  \mbox{INR~20} per order on a \mbox{INR~5 lakh} lot come to 6.58\bps{} per round
+  trip, before any spread or impact. A cash-delivery book pays 23.8--28.5\bps. The
+  non-bank margin is therefore 1.3\bps{} before spread in futures, and about
+  $-16$\bps{} in cash.
+
+  \item \textbf{No intraday horizon clears cost, and only 1-day cross-sectional reversal
+  is consistent across signals and samples (Section~\ref{sec:termstructure};
+  Appendix~\ref{sec:intraday}).} Across horizons from 1 minute to 5 days on the 12
+  banks, no intraday horizon (1--60 minutes) approaches 6.5\bps{}; longer multi-day
+  holds clear 6.5\bps{} per round trip in some cells, but only the 1-day cross-sectional
+  horizon clears 6.5\bps{} in both the full and recent samples for both reversal signals
+  (Table~\ref{tab:e1}). Appendix~\ref{sec:intraday}
+  documents the same edge-to-cost gap for intraday ML: over 43 walk-forward months on
+  the 12 banks, logistic regression matches LightGBM in 15-minute rank skill (mean IC
+  0.0423 versus 0.0438; paired $t=1.22$), and every intraday trading variant fails
+  after costs.
+
+  \item \textbf{Bank books are supporting evidence only (Section~\ref{sec:banks}).}
+  The bank signal family was chosen after looking at a full-sample IC table, so the
+  bank out-of-sample period is not truly out of sample. Bank break-evens are
+  10.2--11.7\bps. On the 156-configuration grid the DSR is 0.16 for the selected book
+  and 0.19 for the ensemble, and factor attribution removes the ensemble's net alpha.
+
+  \item \textbf{A closing-window effect tested by the closing auction
+  (Section~\ref{sec:closing}).} The signal exists at the decision bar 11 minutes
+  before the close. Waiting until the final bar removes 68\% of the pre-break gross
+  edge. Skipping the decision bar entirely keeps 94--96\% of it, so the edge is not
+  bounce in that bar; it is earned in the last five minutes of continuous trading
+  (E18). When NSE introduced its Closing Auction Session (CAS) on 3 August 2026, the
+  bank book stayed positive over 44 sessions (net Sharpe 1.62 at the new 15:04 decision
+  bar and 0.69 at the auction price), consistent with the effect moving with the close,
+  while non-banks turned negative over 55 sessions. Both windows are too short to
+  settle the question. Because SEBI moves continuous trading back to 15:30 on
+  7 December 2026, the coming months provide a pre-registered A--B--A test.
+\end{enumerate}
+
+% ===========================================================================
+\section{Related Work}
+\label{sec:related}
+
+Short-term reversal and its link to bid-ask bounce go back to \citet{lehmann1990} and
+\citet{lo1990}. \citet{lou2019} document the split between overnight and intraday
+expected returns. Our intraday momentum and noise-area breakout baselines follow
+\citet{gao2018} and \citet{zarattini2024}, and our daily stat-arb baselines follow
+\citet{avellaneda2010}.
+
+For multiple testing and backtest overfitting we use White's Reality Check
+\citep{white2000}, Hansen's test for superior predictive ability \citep{hansen2005},
+the deflated Sharpe ratio \citep{bailey2014dsr} and the probability of backtest
+overfitting \citep{bailey2017pbo}. Those tools correct for \emph{selection} across
+trials, implicitly taking a zero-mean null for an uninformed strategy. The permutation
+audit in Section~\ref{sec:audit} targets a separate bias: non-zero return the
+simulator manufactures on its own, which is present even in a single, honestly chosen
+trial.
+
+That bias arises from how bar-level simulators ignore limit-order execution
+microstructure. A long microstructure literature shows that passive limit orders face
+queue priority, non-execution risk and adverse selection: filled orders are
+disproportionately hit by informed flow, whereas unfilled orders miss favourable moves
+\citep{harris1996,parlour1998,lo2002limit}. Bar-touch fill rules credit the passive
+spread capture without modelling queue position or fill probability. To calibrate and
+test our bar-level spread proxies we use the serial-covariance estimator of
+\citet{roll1984} and the close--high--low estimator of \citet{abdi2017}.
+
+Sharpe-ratio and forecast inference follow \citet{lo2002},
+\citet{ledoit2008} and \citet{diebold1995}. Purged walk-forward validation and
+triple-barrier labelling follow \citet{lopezdeprado2018}, and our discussion of market
+impact draws on \citet{almgren2005}. We take the Closing Auction Session timeline from
+\citet{sebi2026a,sebi2026b} and \citet{nse2026cas}, India's short-selling framework
+from \citet{sebi2024short}, and the 2026 statutory and brokerage cost schedule from
+\citet{financeact2026}, \citet{nse2026charges} and \citet{zerodha2026charges}.
+
+% ===========================================================================
+\section{Data and Panel Construction}
+\label{sec:data}
+
+\subsection{Sources and universes}
+
+\paragraph{Intraday bars.} We use 1-minute OHLCV bars from the Kotak Neo historical
+API, timestamped at bar start (+05:30 IST), over the API's five-year lookback:
+2021-10-18 to 2026-10-06/07 for the bank panel, extended to 2026-10-21 for the
+replication (E5, E13) and the forward check (E9).
+
+\paragraph{Corporate actions.} We checked on raw bars that Kotak Neo's historical
+equity bars are already back-adjusted for splits and bonuses. For example, BAJFINANCE
+reflects its 2025 split and bonus, and TATASTEEL's 2021 bars trade near INR~84,
+consistent with its 2022 1:10 split. Across the 36 sector stocks, including names with
+known 2021--2026 splits or bonuses, no overnight gap exceeds 15\%. We cross-checked all
+sector closes on 2026-10-19 against the NSE UDiFF cash bhavcopy; the differences range
+from $0\%$ to $-0.88\%$.
+
+\paragraph{Bank universe.} Twelve Bank Nifty constituents: HDFCBANK, ICICIBANK, SBIN,
+KOTAKBANK, AXISBANK, INDUSINDBK, BANKBARODA, PNB, AUBANK, FEDERALBNK, CANBK and
+IDFCFIRSTB. BAJFINANCE is added in some intraday ML studies (M3--M5, E3, E8). NIFTY50
+and NIFTYBANK serve as context indices.
+
+\paragraph{Replication universe (E5, E13).} Thirty-six NSE F\&O stocks, 12 in each of
+IT, Auto and Pharma, listed in \code{configs/sectors.yaml}. Every name has listed stock
+futures. A fourth sector (Metals) stalled during ingestion (1 of 11 names complete)
+and is excluded.
+
+\paragraph{Exchange archives (E7, E11).} The NSE UDiFF cash bhavcopy (556 sessions,
+2024-07-01 to 2026-10-05) supplies official closing prices. The NSE F\&O bhavcopy
+(230 sampled sessions, 2024-07-10 to 2026-10-15) supplies stock-futures settlement
+prices, basis and turnover.
+
+\subsection{Cleaning and the day-varying panel}
+
+We keep continuous-session bars only: 09:15--15:29 (375 bars) through 2026-07-31, and
+09:15--15:14 (360 bars) from 2026-08-03 for F\&O stocks (Section~\ref{sec:cas}).
+Missing minutes are forward-filled with zero volume and flagged. Any stock-day with
+more than 5\% missing bars is dropped. For banks, intersecting the 12 names loses
+almost nothing: 1,204 complete sessions remain, of which 954 trading days (2022-11-10
+to 2026-10-05) follow a 250-day warm-up.
+
+For the other sectors, requiring all 12 names on the same day would drop 10.7\% of IT
+sessions, 29.0\% of Auto sessions and 17.1\% of Pharma sessions. The primary E5
+specification therefore uses a \emph{day-varying universe}: at least 8 clean stocks and
+300 bars per day, which keeps 1,208--1,209 sessions with 11.7--11.9 stocks on an
+average day. A stock that fails cleaning on a day is masked out of that day's ranking.
+Any open position in it is carried to its next tradable day, so no close order is
+dropped and no position is stranded; unit tests check this. We also report the legacy
+intersection panel.
+
+\subsection{Data limitations}
+
+\begin{itemize}
+  \item \textbf{Survivorship.} All universes use October 2026 index and F\&O
+  membership. For a reversal book that buys recent losers, excluding names that fell
+  and were later dropped from Bank Nifty or F\&O likely biases returns upward, though
+  among liquid F\&O stocks over this four-year window the effect is probably small.
+  \item \textbf{No quotes.} 1-minute OHLCV bars carry no bid, ask or queue
+  information. This is what makes bar-touch limit fills optimistic
+  (Section~\ref{sec:audit}) and why bars cannot resolve whether the final 60 seconds
+  of the closing window reflect bounce or reversal, even after skipping the decision
+  bar rules out decision-bar bounce (Section~\ref{sec:skipbar}).
+  \item \textbf{Single intraday vendor.} All 1-minute bars come from Kotak Neo. Daily
+  closes and futures are reconciled against the NSE bhavcopy (E7, E11).
+  \item \textbf{Futures proxy.} The daily books trade cash bar prices plus 1.8\bps{}
+  per calendar day of carry, paid on longs and earned on shorts. In effect, that is a
+  stock-futures book. E7 checks the carry magnitude against the F\&O bhavcopy: median
+  near-month basis is 1.66--1.75\bps{} per calendar day, and the daily cash-futures
+  close-to-close correlation is 0.990 before the CAS break and 0.961 after it.
+\end{itemize}
+
+% ===========================================================================
+\section{Methodology and Evidence Hierarchy}
+\label{sec:method}
+
+\subsection{Execution engine and cost metric}
+
+A C++17 minute-bar simulator, covered by 11 unit tests, executes all strategies.
+Market orders fill at the next bar's open. A limit order fills when a bar trades
+through the limit: the low below a buy limit, or the high above a sell limit. Unfilled
+limits either convert to market orders or cancel after 30 bars. Stops are checked
+before targets. Queue position and adverse selection are not modelled, and
+Section~\ref{sec:audit} measures what that omission is worth.
+
+Every strategy is evaluated at a fixed 6.5\bps{} round trip (3.25\bps{} per side on
+every fill, limit orders included), plus 1.8\bps{} per calendar day of carry for
+multi-day books. Every strategy is also characterised by its break-even round-trip
+cost. For intraday strategies this is gross bps per trade. For daily books it is
+\[
+  c^{*} \;=\; 6.5 \times \frac{\overline{\text{net} + \text{cost}}}{\overline{\text{cost}}},
+\]
+and net return at any other cost $c$ is $(c^{*}-c)\,u$, where $u$ is round-trip
+turnover per unit of capital per day. Section~\ref{sec:cost} sets $c^{*}$ against a
+cost build-up.
+
+\subsection{Models and protocols}
+
+\begin{itemize}
+  \item \textbf{Features and labels.} Fifty-three strictly causal features in five
+  families: returns and momentum; volatility and range; candle shape;
+  time-of-day-normalised volume; session clock and opening range. Unit tests check
+  that features do not change when future bars are appended. Direction labels have
+  three classes, based on the 15-minute forward log return with a $\pm6.5$\bps{}
+  flat band. Triple-barrier labels use barriers at $\pm k\sigma$ with
+  $\sigma=\mathrm{vol}_{60}\sqrt{15}$.
+  \item \textbf{Intraday ML (E12; M4 pilot; Appendix~\ref{sec:intraday}).} Purged monthly walk-forward: 12 months
+  of training, 1 month of validation, 1 month of test, and a 1-day embargo. There are
+  43 test months, from 2022-11-21 to 2026-06-17. E12 pools the 12 banks and uses
+  LightGBM at the M4 baseline parameters, with no new tuning, and logistic regression
+  ($C=0.1$, standardised features, symbol dummies). M4 is the original two-stock pilot
+  (BAJFINANCE and IDFCFIRSTB).
+  \item \textbf{Classical daily books.} The design period runs to 2024-06-30, and the
+  out-of-sample period follows (556 bank days and 567--568 non-bank days), split at
+  the CAS start on 2026-08-03. The frozen rule is \code{last30}, $k_\text{in}=3$,
+  $k_\text{out}=5$, no stop. It is reported with market entry
+  (\code{selected_market}, primary), with limit entry (\code{selected_limit}), and as
+  a 36-configuration market-order \code{ensemble}.
+  \item \textbf{Inference.} We use Newey--West HAC $t$-statistics; Diebold--Mariano
+  tests on per-fold metrics; White's Reality Check and Hansen's SPA with the
+  stationary bootstrap (10-day mean block, 2,000 draws); CSCV PBO; the deflated Sharpe
+  ratio; within-day permutation nulls; and HAC factor attribution.
+\end{itemize}
+
+\subsection{What is, and is not, out of sample}
+\label{sec:hierarchy}
+
+Table~\ref{tab:hierarchy} ranks the evidence by how far it was protected from
+selection. The paper is organised around this ranking. The permutation audit and E5
+come first, and the bank books come last.
+
+\begin{table}[!htbp]
+\centering
+\caption{Evidence hierarchy.}
+\label{tab:hierarchy}
+\footnotesize
+\begin{tabularx}{\textwidth}{lLl}
+\toprule
+Evidence & What protects it & Status \\
+\midrule
+E10, E13 permutation audit & A null distribution, not a selection; nothing is chosen on it & Clean \\
+E5 sectors (36 stocks) & Rule and code frozen at \texttt{828eb84} before the sector data were fetched; stocks unseen & Clean \\
+E3 frozen triple barrier & Walked forward over 41 months \emph{before} the window where the cell was picked & Clean \\
+E9 forward (11 sessions) & Sessions after the freeze & Clean, $n=11$ \\
+E12 bank ML panel & Walk-forward; parameters fixed in M4; features designed on the M3/M4 pilot stocks & Mostly clean \\
+M4 pilot (2 stocks) & Walk-forward, but its holdout was later spent in M5 & Pilot \\
+M5, E8 & Test window reused across follow-ups & Contaminated \\
+Bank daily books & Signal family screened on a full-sample IC table before the split & Contaminated \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% ===========================================================================
+\section{A Permutation Audit for Bar-Level Backtests}
+\label{sec:audit}
+
+\subsection{The audit}
+
+The audit asks a narrow question: \emph{what Sharpe ratio does this exact backtest
+produce when the signal carries no information?} The procedure is:
+\begin{enumerate}[label=(\arabic*)]
+  \item Keep the engine, universe, entry and exit rules, position sizing and costs
+  unchanged.
+  \item On each day, randomly permute the score vector across the stocks that are
+  tradable that day. This keeps every day's score distribution, the book's turnover
+  mechanics and its calendar, and removes any link between a score and a stock.
+  \item Re-run the backtest $N$ times (we use $N=200$) and record each run's Sharpe
+  ratio.
+  \item Report the null mean and standard deviation next to the actual Sharpe. The
+  null mean measures return the simulator manufactures. The actual Sharpe's rank in
+  the null distribution is a permutation $p$-value.
+\end{enumerate}
+The audit needs no data beyond the backtest itself. Its cost is $N$ backtest runs:
+about a minute for 200 runs on 12 stocks in our engine. Nothing in it is specific to
+NSE.
+
+One scope condition applies when porting the procedure to other strategies. Permuting
+scores independently each day preserves turnover for a near-i.i.d.\ signal such as
+\code{last30} (whose daily traded weight closely matches the random-score book). For a
+persistent signal (such as momentum or multi-day factors) paired with a hysteresis
+band ($k_\text{in}/k_\text{out}$), independent daily shuffles destroy day-to-day
+score persistence, inflate turnover and therefore overstate the fill-optimism null.
+Section~\ref{sec:null-size} and Section~\ref{sec:synthetic} show that the null scales
+linearly with traded weight ($A \times \text{turnover}$), which gives two clean
+adaptations for persistent signals: scale the per-order fill gain $A$ by the actual
+book's traded weight, or hold a single stock-label permutation fixed across multi-day
+blocks (or the full sample) so that score autocorrelation and turnover are preserved.
+
+\subsection{Banks (E4, E10)}
+
+Table~\ref{tab:limit} applies the audit to the frozen bank book under six entry rules.
+The frozen \code{selected_limit} entry places a limit 5\bps{} inside the 15:19 close
+and converts to market after 30 bars.
+
+\begin{table}[!htbp]
+\centering
+\caption{Gross Sharpe of the actual \code{last30} score and of 200 within-day random
+permutations, 12 banks, $k$ 3/5 (E10).}
+\label{tab:limit}
+\footnotesize
+\begin{adjustbox}{max width=\textwidth}
+\begin{tabular}{lrrrrrr}
+\toprule
+ & Actual & Random null & Random null & Random full-sample & Mean $|$net & Ex-timing null \\
+Entry rule & OOS SR & design SR & OOS SR (mean $\pm$ sd) & bps/day & expo$|$ & OOS SR \\
+\midrule
+\code{limit5/mkt} (frozen \code{selected_limit}) & 1.601 & 0.800 & \textbf{0.754 $\pm$ 0.605} & \textbf{$+2.73$} & 0.157 & 0.708 \\
+\code{limit5/mkt}, 2\,bp trade-through & 1.141 & 0.597 & 0.480 $\pm$ 0.600 & $+1.88$ & 0.182 & 0.421 \\
+\code{limit5/mkt}, 5\,bp trade-through & 0.844 & 0.302 & 0.283 $\pm$ 0.603 & $+1.04$ & 0.202 & 0.170 \\
+\code{limit5/cancel} & 1.199 & 0.636 & 0.672 $\pm$ 0.597 & $+2.45$ & 0.186 & 0.675 \\
+\code{limit0/mkt} (limit at the decision close) & 1.400 & 0.087 & 0.162 $\pm$ 0.589 & $+0.45$ & 0.019 & 0.133 \\
+\textbf{\code{market}} (\code{selected_market}) & \textbf{1.463} & 0.009 & \textbf{0.114 $\pm$ 0.589} & \textbf{$+0.24$} & 0.004 & 0.114 \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\tabnote{Gross, no costs. ``Random full-sample bps/day'' and ``Mean $|$net expo$|$''
+are averaged over all 954 post-warmup sessions (design plus OOS), as reported in E10;
+all other columns match their header window. ``Trade-through'' requires the bar to
+trade 2 or 5\bps{} beyond the limit before a fill, as a queue proxy. ``Ex-timing''
+removes net exposure at the close $\times$ the next-day NIFTYBANK return.}
+\end{table}
+
+Four results stand out.
+\begin{itemize}
+  \item \textbf{Size.} Random scores earn 0.754 out-of-sample Sharpe (0.800 in the
+  design period; $+2.73$\bps{} a day full-sample) under the frozen limit entry. That is
+  47\% of the actual book's 1.601.
+  \item \textbf{It is the fill rule.} Under market entry the null is 0.114. With the
+  limit placed at the decision close (\code{limit0}) it is 0.162. Requiring a 2 or
+  5\bps{} trade-through cuts it to 0.480 and 0.283.
+  \item \textbf{It is mostly not index timing.} Bar-touch limits leave the book net
+  long after dips into the close and net short after rallies. Removing that overnight
+  NIFTYBANK exposure leaves the null at 0.708. The remainder is stock-level bounce
+  captured by fills that a real queue would not have given.
+  \item \textbf{It changes the verdict.} The selected limit book's 1.601 sits at the
+  93rd percentile of its own null: 14 of 200 random books do at least as well, and the
+  out-of-sample permutation $p$-value is 0.075 (E4; Figure~\ref{fig:null}, left).
+  Under market entry the same score clears the test ($p=0.010$), as does the
+  market-order ensemble (actual 1.534 against a null of 0.094, $p=0.015$).
+\end{itemize}
+
+\begin{figure}[!htbp]
+\centering
+\input{fig_null}
+\caption{The permutation null, with the actual books marked. Each histogram is the
+out-of-sample gross Sharpe of 200 books built from within-day random permutations of
+the \code{last30} score; filled bars use the frozen \code{limit5/mkt} entry, the
+outline uses market entry. Vertical lines mark the actual books (solid: limit entry;
+dashed: market entry); their Sharpe ratios and permutation $p$-values are printed in
+the top-left corner of each panel. Left: the 12 banks on which the rule was chosen (E10). Right:
+the equal-weight pool of 36 non-bank stocks the rule never saw (E13). Limit entry
+shifts the whole null to the right by 0.64 (banks) and 0.91 (non-banks) of Sharpe;
+the actual books gain only 0.14 and 0.40 from the same switch. Generated by
+\code{scripts/paper/fig_null.py}.}
+\label{fig:null}
+\end{figure}
+
+\subsection{Thirty-six unseen stocks (E13)}
+
+E13 repeats the limit-versus-market comparison on the E5 day-varying panels, with
+nothing re-chosen (Table~\ref{tab:e13}).
+
+\begin{table}[!htbp]
+\centering
+\caption{Random-score audit on 36 unseen non-bank stocks, 200 within-day permutations
+(E13). Gross out-of-sample Sharpe.}
+\label{tab:e13}
+\footnotesize
+\begin{tabular}{llrrrr}
+\toprule
+Sector & Entry & Actual OOS SR & Null OOS SR (mean $\pm$ sd) & Null bps/day & Perm.\ $p$ \\
+\midrule
+IT     & \code{limit5/mkt} & 1.132 & 0.157 $\pm$ 0.627 & $+0.62$ & 0.065 \\
+       & \code{market}     & 1.112 & $-0.023$ $\pm$ 0.650 & $-0.09$ & 0.045 \\
+\addlinespace
+Auto   & \code{limit5/mkt} & 1.299 & 0.550 $\pm$ 0.710 & $+2.18$ & 0.164 \\
+       & \code{market}     & 0.787 & $-0.034$ $\pm$ 0.713 & $-0.12$ & 0.129 \\
+\addlinespace
+Pharma & \code{limit5/mkt} & 1.748 & 0.853 $\pm$ 0.718 & $+2.91$ & 0.114 \\
+       & \code{market}     & 1.516 & $-0.025$ $\pm$ 0.723 & $-0.10$ & 0.025 \\
+\addlinespace
+\textbf{Non-banks (EW)} & \code{limit5/mkt} & 2.240 & \textbf{0.860 $\pm$ 0.644} & $\mathbf{+1.89}$ & 0.025 \\
+       & \textbf{\code{market}} & \textbf{1.843} & \textbf{$-0.048$ $\pm$ 0.661} & $\mathbf{-0.10}$ & \textbf{0.005} \\
+\bottomrule
+\end{tabular}
+\tabnote{Gross, no costs. Same score, book, start date and design/OOS split as E5, with
+nothing re-chosen. Scores are permuted within each day across that day's tradable,
+scored stocks; held positions in a missing stock are carried exactly as in E5.
+Non-banks (EW) averages shuffle $i$ of each sector day by day on common days.
+$p=(1+\#\{\text{null}\ge\text{actual}\})/201$, so 0.005 means the actual book beat all
+200 shuffles. Design-period nulls under limit entry: IT 0.61, Auto 0.54, Pharma 0.77,
+EW 1.10; under market entry all lie between $-0.05$ and $0.08$.}
+\end{table}
+
+The artifact travels. On stocks that played no part in choosing the rule, random
+scores under the frozen limit entry earn a pooled out-of-sample gross Sharpe of 0.86
+($+1.89$\bps/day), and 0.55 and 0.85 in Auto and Pharma. Under market entry every
+sector's null is within 0.05 of zero. The size varies fivefold by sector (IT's limit
+null is only 0.16); Section~\ref{sec:null-size} asks why. Two
+consequences follow for Section~\ref{sec:e5}.
+\begin{itemize}
+  \item \textbf{The limit books' advantage is the fill rule.} Pooled, limit entry adds
+  1.04\bps/day of gross return over market entry ($5.47$ against $4.43$). Random scores
+  earn 1.89\bps/day from limit fills alone. In Auto, the sector where limit entry
+  seemed to rescue the book (gross Sharpe 1.30 against 0.79), the null is 0.55.
+  \item \textbf{The market-entry result survives its own audit.} Against a null centred
+  at $-0.05$, the pooled market book's 1.84 beats all 200 shuffles ($p=0.005$), and
+  Pharma and IT reach $p=0.025$ and $0.045$. Under limit entry the same comparison is
+  weaker, because the null has already absorbed much of the actual Sharpe.
+\end{itemize}
+
+\subsection{What sets the size of the null (E15)}
+\label{sec:null-size}
+
+If the null is fill optimism, its size should be the simulator's per-order fill gain
+times the book's turnover, and that gain might track the real spread. E15 tests both
+links. For every stock and out-of-sample day we replay a buy and a sell order at the
+15:19 decision bar through the engine's exact \code{limit5/mkt} logic (limit 5\bps{}
+inside the close, filled at the open if the bar gaps through it, otherwise at the
+limit on a touch, converted to market after 30 bars) and compare each fill with the
+market fill at the next bar's open. The direction-averaged difference, $A$, is the
+gain the simulator credits a passive order with, in bps per unit traded. We compare
+it with three daily spread estimates from the same bars, the \citet{abdi2017}
+close-high-low estimator, the \citet{roll1984} estimator and the empirical tick size
+relative to price, and with 1-minute volatility as a control.
+
+\begin{table}[!htbp]
+\centering
+\caption{Per-order fill gain against the size of the permutation null (E15).
+Out-of-sample days, 12 stocks per sector.}
+\label{tab:e15}
+\footnotesize
+\begin{adjustbox}{max width=\textwidth}
+\begin{tabular}{lrrrrrrr}
+\toprule
+ & Fill gain $A$ & Abdi--Ranaldo & Roll & Fill & Traded weight & Predicted null & Measured null \\
+Sector & (bps/order) & spread (bps) & spread (bps) & rate & per day & bps/day & bps/day \\
+\midrule
+Banks  & 1.97 & 2.22 & 2.74 & 0.94 & 1.16 & 2.30 & 2.49 \\
+IT     & 0.64 & 2.77 & 3.19 & 0.94 & 1.16 & 0.74 & 0.70 \\
+Auto   & 2.17 & 2.77 & 3.20 & 0.95 & 1.14 & 2.47 & 2.30 \\
+Pharma & 2.59 & 3.16 & 3.50 & 0.95 & 1.16 & 3.00 & 3.00 \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\tabnote{$A=\tfrac12\big[\log(P^{\text{mkt}}/P^{\text{lim}}_{\text{buy}})+\log(P^{\text{lim}}_{\text{sell}}/P^{\text{mkt}})\big]$,
+averaged over days and stocks. Spreads are medians of daily estimates. Traded weight
+is the mean daily $\sum|\Delta w|$ of the random-score frozen book. Predicted null
+$=A\times$ traded weight. Measured null is the limit-minus-market gap in mean daily
+return of the 200 random books (Tables~\ref{tab:limit} and~\ref{tab:e13}; the bank
+figure is full-sample, the others out of sample).}
+\end{table}
+
+Table~\ref{tab:e15} gives a mixed answer.
+\begin{itemize}
+  \item \textbf{The null is the fill gain times turnover.} Predicted and measured null
+  returns agree to within 0.2\bps{} a day in every sector, including IT, where both
+  are about a quarter of the others. The fivefold spread in the null Sharpe is a
+  fivefold spread in how much the simulator pays a passive order, not noise in the
+  permutations.
+  \item \textbf{The fill gain does not track bar-based spreads.} IT and Auto have the
+  same Abdi--Ranaldo spread (2.77\bps) and fill rate, yet their $A$ differ by a factor
+  of 3.4. Across the 48 stocks, $A$ is unrelated to the Abdi--Ranaldo, Roll or tick
+  measures (Spearman 0.02--0.04; $R^2\le0.012$ in univariate regressions, all
+  $|t|<0.8$), and adding volatility does not help ($R^2=0.07$). Within sectors, the
+  dispersion of $A$ across stocks (sd 1.38\bps) is no larger than its per-stock
+  sampling error (root-mean-square standard error 1.28\bps; a homogeneity test gives
+  $\chi^2_{47}=55.2$, $p=0.19$). Sector means do differ ($F=5.86$, $p=0.002$), and IT
+  drives the difference. The only stock-level correlate is the fill rate itself
+  (Spearman 0.45).
+\end{itemize}
+In banks, Auto and Pharma the simulator credits each passive order with 0.8--0.9 of
+an estimated effective spread. That is roughly what a passive order earns over an
+aggressive one \emph{if it is always filled}; what a bar cannot say is how often a
+real queue would have filled it, and on which days. So the audit measures fill
+optimism in the simulator's own units. E16 and E17 take it two steps further with
+the bars we already have: E16 derives the level of the null from a model, and E17
+splits it by how each order was filled.
+
+\subsection{Deriving the null from synthetic bars (E16)}
+\label{sec:synthetic}
+
+E16 runs the same engine, rank book, permutation procedure and E15 replay on
+synthetic 1-minute bars. Each synthetic panel keeps the real sector's calendar, its
+session lengths (including the 360-bar days after 3 August), its 12 stocks and its
+missing-data mask. High and low come from an exact Brownian bridge inside each
+minute. Every ingredient is calibrated from moments of the real bars only: 1-minute
+volatility, its intraday profile and tails, the close-to-open gap distribution, and
+the Abdi--Ranaldo spread. None is calibrated from $A$ or from the null. Each
+scenario has 20 independent panels with 20 permutations each.
+
+\begin{table}[!htbp]
+\centering
+\caption{Permutation null on synthetic bars (E16). Out-of-sample days, mean of the
+four sectors, mean over 20 synthetic panels.}
+\label{tab:e16}
+\footnotesize
+\begin{tabular}{lrrrr}
+\toprule
+Scenario & $A$ (bps/order) & Limit null SR & Market null SR & Limit$-$market (bps/day) \\
+\midrule
+(a) Driftless random walk           & $+0.01$ & $-0.02$ & $-0.02$ & $+0.02$ \\
+(b) + overnight jump                & $-0.07$ & $-0.02$ & $0.00$  & $-0.09$ \\
+(c) + bid-ask bounce (no jump)      & $+1.42$ & $0.45$  & $-0.01$ & $+1.66$ \\
+(d) + bounce and jump               & $+1.41$ & $0.39$  & $-0.02$ & $+1.64$ \\
+(e) (d) + U-shaped vol, fat tails, gap reversion & $+1.55$ & $0.49$ & $0.03$ & $+1.80$ \\
+\addlinespace
+Real bars (E10, E13, E15)           & $+1.84$ & $0.58$  & $0.01$  & $+2.12$ \\
+\bottomrule
+\end{tabular}
+\tabnote{Standard errors across panels are 0.03--0.10\bps{} for $A$ and 0.03--0.05 for
+Sharpe, by sector. Sector detail is in \path{runs/paper/e16/report.md}.}
+\end{table}
+
+Three results follow (Table~\ref{tab:e16}).
+\begin{itemize}
+  \item \textbf{A random walk gives a zero null, with or without overnight jumps.}
+  This is optional stopping. A resting order that fills at the post-gap open pays
+  the post-gap price, so the jump alone earns nothing.
+  \item \textbf{A calibrated bounce gives about 77\% of the real null.} When trades
+  print at the mid plus or minus half the spread $s$, a resting order captures the
+  half-spread whenever it is touched. To first order,
+  \[
+    \mathbb{E}[A] \approx \tfrac{s}{2}\,p_\text{touch},
+  \]
+  where $p_\text{touch}$ is the probability that the order is filled by a touch rather
+  than by a gap-through or the market conversion. This formula matches the
+  simulation to within 0.01\bps{} in every sector without jumps, and to within 1.2
+  standard errors with them. The market-entry null stays at zero throughout, as in
+  the real data.
+  \item \textbf{The model does not reproduce the sector ranking.} Bounce sets $A$
+  by the spread, so it predicts a narrow band (1.2--1.6\bps) and puts IT \emph{above}
+  banks, because IT's Abdi--Ranaldo spread is wider. The real range is 0.64--2.59\bps,
+  with IT lowest. Adding gap reversion calibrated from morning returns lifts Pharma
+  to 1.99\bps{} but leaves IT at 1.43, more than twice its real value.
+\end{itemize}
+So the level of the null is derived, not just measured: a bid-ask bounce of the size
+the bars themselves imply produces most of it. The sector differences are not
+derived. E15 found the same thing from the other side, since $A$ does not track
+spread across stocks.
+
+\subsection{Where the fill gain comes from (E17)}
+\label{sec:fill-decomp}
+
+E17 replays the same 53,728 out-of-sample orders as E15 and assigns each to one
+outcome. The contributions add up exactly to E15's $A$ in every sector.
+
+\begin{table}[!htbp]
+\centering
+\caption{Decomposition of the fill gain $A$ by fill type (E17). Out-of-sample days,
+contribution to $A$ in bps per order (share of orders in brackets).}
+\label{tab:e17}
+\footnotesize
+\begin{adjustbox}{max width=\textwidth}
+\begin{tabular}{lrrrrr}
+\toprule
+Fill type & Banks & IT & Auto & Pharma & All 48 \\
+\midrule
+Touch at the limit, same session   & $+3.77$ (75\%) & $+3.89$ (77\%) & $+3.89$ (76\%) & $+3.92$ (76\%) & $+3.87$ (76\%) \\
+Touch at the limit, next session   & $+0.34$ (6\%)  & $+0.29$ (5\%)  & $+0.34$ (6\%)  & $+0.32$ (6\%)  & $+0.32$ (6\%) \\
+Gap-through at the next open       & $+3.81$ (7\%)  & $+4.25$ (6\%)  & $+3.56$ (6\%)  & $+2.90$ (6\%)  & $+3.63$ (6\%) \\
+Other gap-through                  & $+0.26$ (5\%)  & $+0.27$ (6\%)  & $+0.35$ (7\%)  & $+0.37$ (7\%)  & $+0.31$ (6\%) \\
+Unfilled, converted to market      & $-6.21$ (6\%)  & $-8.05$ (6\%)  & $-5.97$ (5\%)  & $-4.92$ (5\%)  & $-6.29$ (6\%) \\
+\midrule
+$A$ (equals E15)                   & $1.97$ & $0.64$ & $2.17$ & $2.59$ & $1.84$ \\
+\addlinespace
+$A$, touch must clear the limit by 1 tick & $1.68$ & $0.41$ & $1.75$ & $2.36$ & $1.55$ \\
+$A$, per-order 0.5 fill on baseline touches & $1.33$ & $0.54$ & $1.56$ & $2.01$ & $1.36$ \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\tabnote{Under the 1-tick trade-through rule, an order that misses a touch keeps
+resting and may later fill on a deeper bar, gap through or expire to market. Under the
+per-order 0.5 haircut (\code{A_p50_order}), each order whose baseline outcome is a
+touch fills at the limit with probability 0.5 and otherwise expires directly to market
+at bar 30 (without resting to gap through). A static 50\% haircut that credits missed
+touches with 0\bps{} against market cuts $A$ to $-0.25$\bps{}; conversely, an
+independent 0.5 coin flip on each touching bar with continued resting raises $A$ to
+$2.24$\bps{} because deferred fills collect price improvement at subsequent bar opens.
+``Other gap-through'' combines same-session and later next-session bars that open
+through the limit.}
+\end{table}
+
+Table~\ref{tab:e17} shows three things.
+\begin{itemize}
+  \item \textbf{Touch fills pay the same in every sector.} They contribute 4.1--4.2\bps{}
+  per order everywhere. What differs is the loss on orders the closing session leaves
+  open: gap-throughs plus market conversions net $-1.65$\bps{} in Pharma and
+  $-3.53$\bps{} in IT. The sector ranking is set overnight, not by the spread, which
+  is consistent with E15 and with E16's failure to reproduce it. We have not tested
+  why IT is different; overnight information from US trading hours is one candidate.
+  \item \textbf{Touch fills look like bounce, not like information.} Measured in the
+  order's direction, the price is $-0.24$\bps{} at the close of the fill bar and
+  $+2.18$\bps{} ten minutes later, which for most of these fills is the session close. Next-session touch fills are adversely selected
+  ($-6.6$\bps{} at the fill bar). Fills at the next open move in the order's favour
+  ($+7.9$\bps{}); these happen in the pre-open auction, where an order re-entered
+  before the open could plausibly fill.
+  \item \textbf{Queue haircuts depend strongly on what happens to missed fills.}
+  Requiring a 1-tick trade-through cuts $A$ to 1.55\bps{}, and flipping a fair coin per
+  baseline touch order (expiring misses at bar 30) cuts it to 1.36\bps{}, still three
+  quarters of the raw value. By contrast, a static 50\% haircut assuming missed touches
+  earn zero against market eliminates $A$ entirely ($-0.25$\bps{}). The 5\bps{}
+  trade-through rule of Section~\ref{sec:audit} remains the stricter bar-level stress
+  test.
+\end{itemize}
+After 3 August, $A$ falls to about zero in banks and IT ($-0.02$ and $-0.01$\bps) and
+holds in Auto and Pharma (2.33 and 3.04). With 43--54 sessions and standard errors of
+0.8--1.8\bps, this split is only suggestive.
+
+% ===========================================================================
+\section{Out-of-Sample Replication on 36 Unseen Stocks}
+\label{sec:e5}
+
+\subsection{Design}
+
+We froze the rule and code (\code{last30}, $k_\text{in}=3$, $k_\text{out}=5$, no stop;
+commit \texttt{828eb84}) before fetching the IT, Auto and Pharma data. We had also
+chosen market entry as the primary specification beforehand, on the strength of the
+bank audit in Section~\ref{sec:audit}. Because the stocks are new, the whole
+2022--2026 sample is out of sample for them. We nonetheless headline the post-2024-07
+window, which is out of sample in both stock and time.
+
+Freezing the rule before fetching the stocks removes stock-selection bias. It does not
+remove parameter-selection bias: \code{last30} with $k$ 3/5 came out of a
+156-configuration sweep on bank data that included the full sample. The test in this
+section therefore supports a narrower claim than ``the strategy replicates''. What it
+can show is that the \emph{signal}, a 15:19 cross-sectional reversal ranking,
+replicates: its IC, its permutation test and its sign across every reasonable book
+size. Section~\ref{sec:e14} shows the whole $k_\text{in}\times k_\text{out}$ surface,
+so the reader sees a shape rather than one chosen cell.
+
+\subsection{Results}
+
+\begin{table}[!htbp]
+\centering
+\caption{Out-of-sector replication, day-varying universe (primary). 567--568
+out-of-sample days.}
+\label{tab:e5a}
+\footnotesize
+\begin{adjustbox}{max width=\textwidth}
+\begin{tabular}{llrrrrr}
+\toprule
+ & & OOS \code{last30} & Break-even & OOS gross & OOS net SR & OOS net \\
+Sector & Book & IC ($t$) & (bps) & SR ($t$) & (@ 6.5) & bps/d ($t$) \\
+\midrule
+IT     & \code{selected_market} (primary) & 0.047 (3.55) & \textbf{7.85} & 1.11 (1.65) & 0.19 & $+0.76$ (0.29) \\
+       & \code{selected_limit} / \code{ensemble} & & 8.20 / 10.09 & 1.13 / 1.29 & 0.23 / 0.47 & $+0.95$ / $+1.52$ \\
+\addlinespace
+Auto   & \code{selected_market} (primary) & 0.031 (2.38) & \textbf{5.67} & 0.79 (1.31) & $-0.12$ & $-0.46$ ($-0.19$) \\
+       & \code{selected_limit} / \code{ensemble} & & 9.19 / 3.43 & 1.30 / 0.45 & $+0.37$ / $-0.42$ & $+1.49$ / $-1.27$ \\
+\addlinespace
+Pharma & \code{selected_market} (primary) & 0.051 (3.52) & \textbf{10.09} & 1.52 (2.31) & 0.54 & $+2.06$ (0.82) \\
+       & \code{selected_limit} / \code{ensemble} & & 11.31 / 8.54 & 1.75 / 1.22 & 0.73 / 0.30 & $+2.76$ / $+0.86$ \\
+\addlinespace
+\textbf{Non-banks (EW, 36)} & \textbf{\code{selected_market} (primary)} & -- & \textbf{7.87} & \textbf{1.84 (2.76)} & \textbf{0.32} & \textbf{$+0.77$ (0.48)} \\
+       & \code{selected_limit} / \code{ensemble} & & 9.53 / 7.27 & 2.24 / 1.56 & 0.70 / 0.17 & $+1.71$ / $+0.32$ \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\tabnote{Bank reference (contaminated, Section~\ref{sec:banks}): \code{selected_market}
+break-even 10.16\bps, OOS IC 0.052 ($t=3.33$).}
+\end{table}
+
+\begin{table}[!htbp]
+\centering
+\caption{Day-varying versus legacy intersection panel, \code{selected_market}, out of
+sample.}
+\label{tab:e5b}
+\footnotesize
+\begin{adjustbox}{max width=\textwidth}
+\begin{tabular}{lrrrrrr}
+\toprule
+ & \multicolumn{4}{c}{Intersection panel} & \multicolumn{2}{c}{Day-varying panel} \\
+\cmidrule(lr){2-5}\cmidrule(lr){6-7}
+Sector & Days (dropped) & OOS IC ($t$) & Break-even (bps) & Gross SR ($t$) & Break-even (bps) & Gross SR ($t$) \\
+\midrule
+IT     & 1{,}080 (129 / 10.7\%) & 0.046 (3.49) & 7.98 & 1.13 (1.68) & \textbf{7.85}  & 1.11 (1.65) \\
+Auto   & 858 (350 / 29.0\%)     & 0.025 (1.82) & 4.26 & 0.56 (0.81) & \textbf{5.67}  & 0.79 (1.31) \\
+Pharma & 1{,}001 (207 / 17.1\%) & 0.049 (3.32) & 8.32 & 1.21 (1.82) & \textbf{10.09} & 1.52 (2.31) \\
+Non-banks (EW) & 461 OOS common & -- & 8.17 & 1.89 (2.39) & \textbf{7.87} & 1.84 (2.76) \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\end{table}
+
+\begin{enumerate}[label=(\roman*)]
+  \item \textbf{The signal replicates.} The out-of-sample \code{last30} IC is
+  positive and significant in all three sectors: IT 0.047 ($t=3.55$), Auto 0.031
+  ($t=2.38$) and Pharma 0.051 ($t=3.52$). These are close to the bank value of 0.052.
+  The pooled market-entry book earns gross Sharpe 1.84 ($t=2.76$), and 2.11
+  ($t=3.05$) before the CAS break. It beats all 200 within-day permutations of its
+own score ($p=0.005$, Table~\ref{tab:e13}). Auto is the weak sector on PnL (gross
+Sharpe 0.79).
+  \item \textbf{The net margin is thin.} The pooled break-even is 7.87\bps, and
+  7.27\bps{} for the ensemble. At the reference cost, net Sharpe is 0.32 ($t=0.48$).
+  Section~\ref{sec:cost} shows that 6.5\bps{} is already roughly the cost floor in
+  futures.
+  \item \textbf{The limit artifact appears here too.} Limit entry raises the pooled
+  break-even from 7.87 to 9.53\bps{} and turns Auto's net Sharpe from $-0.12$ to
+  $+0.37$. E13 shows that this is the fill rule: random scores under the same limit
+entry earn 1.89\bps/day pooled, more than the 1.04\bps/day the limit book adds over
+market entry.
+  \item \textbf{The panel choice matters.} The intersection panel drops up to 29\% of
+  sessions, and around each hole a ``next-day'' return spans several sessions.
+  Restoring Auto's 350 dropped sessions raises its IC $t$ from 1.82 to 2.38.
+\end{enumerate}
+
+\subsection{The whole \texorpdfstring{$k_\text{in}\times k_\text{out}$}{k-in x k-out} surface (E14)}
+\label{sec:e14}
+
+Table~\ref{tab:e14} re-runs the E5 panels for every book with $k_\text{in}\in\{1,\dots,4\}$
+longs and shorts and an exit buffer $k_\text{out}\in\{k_\text{in},\dots,6\}$: 18 cells,
+market entry, nothing chosen on the output. The frozen cell is one of them.
+
+\begin{table}[!htbp]
+\centering
+\caption{Out-of-sample results across the $k_\text{in}\times k_\text{out}$ surface,
+\code{last30}, market entry (E14). Panels A and B: pooled non-bank book (EW, 36 stocks);
+the frozen E5 cell is boxed. Panel C: summary over the 18 cells.}
+\label{tab:e14}
+\footnotesize
+\begin{tabular}{l*{6}{r}@{\hspace{2em}}*{6}{r}}
+\toprule
+ & \multicolumn{6}{c}{A. Gross Sharpe} & \multicolumn{6}{c}{B. Break-even (bps)} \\
+\cmidrule(lr){2-7}\cmidrule(lr){8-13}
+$k_\text{in}\backslash k_\text{out}$ & 1 & 2 & 3 & 4 & 5 & 6 & 1 & 2 & 3 & 4 & 5 & 6 \\
+\midrule
+1 & 1.38 & 0.95 & 0.88 & 0.38 & 0.56 & $-0.38$ & 6.73 & 4.98 & 5.22 & 2.45 & 4.27 & $-3.23$ \\
+2 &  & 1.88 & 2.13 & 1.49 & 1.35 & 1.06 &  & 6.92 & 8.74 & 6.90 & 7.21 & 6.52 \\
+3 &  &  & 2.22 & 1.70 & \fbox{1.84} & 1.49 &  &  & 7.33 & 6.54 & \fbox{7.87} & 7.53 \\
+4 &  &  &  & 2.31 & 2.13 & 1.66 &  &  &  & 7.37 & 7.71 & 7.13 \\
+\bottomrule
+\end{tabular}
+
+\medskip
+\begin{adjustbox}{max width=\textwidth}
+\begin{tabular}{llrrrrrrr}
+\toprule
+\multicolumn{9}{l}{C. Summary over 18 cells} \\
+ & & Share & Median & Frozen & Frozen & Median & Share & Frozen \\
+Universe & Score / entry & gross SR $>0$ & gross SR & gross SR & rank & break-even & BE $>6.5$ & break-even \\
+\midrule
+\textbf{Non-banks (EW)} & \textbf{\code{last30} / market} & \textbf{0.94} & \textbf{1.49} & \textbf{1.84} & \textbf{6} & \textbf{6.91} & \textbf{0.72} & \textbf{7.87} \\
+IT     & \code{last30} / market & 0.94 & 1.18 & 1.11 & 11 & 8.13 & 0.67 & 7.85 \\
+Auto   & \code{last30} / market & 0.72 & 0.51 & 0.79 & 5  & 4.31 & 0.06 & 5.66 \\
+Pharma & \code{last30} / market & 1.00 & 1.29 & 1.52 & 4  & 8.81 & 0.89 & 10.10 \\
+\addlinespace
+Non-banks (EW) & \code{prior} / market    & 0.94 & 0.73 & 0.79 & 9 & 5.63 & 0.28 & 6.39 \\
+               & \code{rev_only} / market & 0.83 & 0.82 & 0.83 & 9 & 5.42 & 0.28 & 6.30 \\
+               & \code{wf} / market       & 1.00 & 1.25 & 1.58 & 6 & 7.41 & 0.61 & 9.21 \\
+               & \code{last30} / \code{limit5/mkt} & 0.94 & 1.81 & 2.24 & 7 & 8.52 & 0.78 & 9.45 \\
+\addlinespace
+Banks (contaminated) & \code{last30} / market & 1.00 & 1.64 & 1.46 & 16 & 11.52 & 1.00 & 10.16 \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\tabnote{OOS = after 2024-06-30, as E5. Frozen rank: rank of $k$ 3/5 among the 18
+cells by OOS gross Sharpe (1 = best). On banks the frozen cell ranks 4th of 18 by
+\emph{design-period} gross Sharpe (3.07 against a maximum of 3.22) and 16th out of
+sample. \code{prior}, \code{rev_only} and \code{wf} are the other three scores of the
+bank sweep; \code{limit5/mkt} figures include the fill artifact of
+Section~\ref{sec:audit}. E14 computes the break-even denominator from gross minus net
+returns, folding small carry imbalances into cost, whereas E5 uses the engine's
+explicit transaction-cost series; this accounts for the 0.01\bps{} difference on Auto
+and Pharma and the 0.08\bps{} difference on \code{limit5/mkt} (9.45 versus 9.53\bps{}
+in Table~\ref{tab:e5a}).}
+\end{table}
+
+Three things are visible in the shape.
+\begin{itemize}
+  \item \textbf{The signal is not one cell.} The pooled gross Sharpe is positive in
+  17 of 18 cells, with a median of 1.49. Only the most concentrated books (one name
+  per side with a wide exit buffer) are weak. The frozen cell, at 1.84, ranks 6th; it
+  is a typical cell, not the top of the surface. The same holds for the choice of
+  score: \code{last30} has the highest median on the non-banks, as it did on banks,
+  but the other three reversal scores are also positive in 83--100\% of cells.
+  \item \textbf{Selection on banks did not pick a lucky out-of-sample cell.} On banks
+  the frozen cell was 4th of 18 in the design period and is 16th of 18 out of
+  sample. The design ranking of cells carried no information about their
+  out-of-sample ranking, so the choice of $k$ 3/5 did not import a cell-specific
+  edge. What the bank sweep did choose, the \code{last30} score, also ranks first on
+  the non-banks.
+  \item \textbf{Net profit is a property of the cell, not of the signal.} Break-evens
+  across the non-bank surface have a median of 6.9\bps{} and a maximum of 8.7\bps.
+  Thirteen of 18 cells (72\%) exceed the 6.5\bps{} reference, and 11 of 18 (61\%)
+  clear the 6.58\bps{} futures cost floor (cells $2/6$ at 6.52\bps{} and $3/4$ at
+  6.54\bps{} fall between the two). Auto clears 6.5\bps{} in only one cell of 18. The
+  frozen cell's 7.87\bps{} is in the upper part of a surface whose centre sits on
+  the futures cost floor (Section~\ref{sec:cost}). That is why we claim the signal
+  and not the strategy.
+\end{itemize}
+
+\subsection{Before and after the closing auction}
+
+Over the 512 out-of-sample sessions before the break, the pooled non-bank book broke
+even at 9.02\bps{} (gross Sharpe 2.11, $t=3.05$). Over the 55 sessions after it, the
+book was net-negative in all three sectors (pooled break-even $-3.18$\bps, net Sharpe
+$-2.37$, $t=-1.02$). Most of that comes from Pharma, whose IC changed sign from
+$+0.061$ to $-0.045$. The IT and Auto ICs held (0.043 and 0.028, both insignificant
+over 55 days). The standard error of an annualised Sharpe over 55 sessions is about
+2.1, so this window cannot separate a broken signal from a bad quarter.
+Section~\ref{sec:cas} sets it against the bank result, which went the other way.
+
+% ===========================================================================
+\section{What a Round Trip Actually Costs}
+\label{sec:cost}
+
+The 6.5\bps{} reference is a fixed accounting convention. Table~\ref{tab:cost} builds
+up the actual statutory and brokerage cost of one round trip for two ways of holding
+the book overnight.
+
+\paragraph{Why futures.} Naked short selling is prohibited in India. A retail cash
+short must be squared off the same day unless the shares are borrowed through SLB
+\citep{sebi2024short}. An overnight long--short book must therefore carry its
+short leg, and in practice both legs, in stock futures. The simulator already does
+this (cash prices plus carry on both legs), so the cash-delivery columns are shown
+only to quantify the cost of the wrong implementation.
+
+\begin{table}[!htbp]
+\centering
+\caption{Round-trip cost build-up (bps of notional), and net return of the daily books
+at each cost with \emph{zero} spread and impact.}
+\label{tab:cost}
+\footnotesize
+\begin{adjustbox}{max width=\textwidth}
+\begin{tabular}{lrrrrr}
+\toprule
+ & \multicolumn{2}{c}{Cash delivery (INR 1 lakh ticket)} & \multicolumn{3}{c}{Stock futures (INR 5 lakh lot)} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-6}
+ & Discount & Per-order & Zero & Per-order & Per-order, \\
+Component & (INR 0) & (INR 20) & brokerage & (INR 20) & STT 0.02\% \\
+\midrule
+STT                         & 20.00 & 20.00 & 5.00 & 5.00 & 2.00 \\
+Stamp duty (buy side)       & 1.50  & 1.50  & 0.20 & 0.20 & 0.20 \\
+Exchange transaction charge & 0.59  & 0.59  & 0.35 & 0.35 & 0.35 \\
+SEBI turnover fee           & 0.02  & 0.02  & 0.02 & 0.02 & 0.02 \\
+Brokerage                   & 0.00  & 4.00  & 0.00 & 0.80 & 0.80 \\
+GST (18\% of brokerage + fees) & 0.11 & 0.83 & 0.07 & 0.21 & 0.21 \\
+Depository (DP) charge      & 1.53  & 1.53  & --   & --   & -- \\
+\midrule
+\textbf{Statutory + brokerage floor} & \textbf{23.76} & \textbf{28.48} & \textbf{5.63} & \textbf{6.58} & \textbf{3.58} \\
+Spread, impact, roll        & \multicolumn{5}{c}{not measurable from OHLCV bars; additional} \\
+\midrule
+\multicolumn{6}{l}{\emph{Net bps/day at the floor, zero spread} $=(c^{*}-c)\,u$} \\
+E5 non-banks \code{selected_market} ($c^{*}=7.87$, $u=0.56$) & $-8.93$ & $-11.58$ & $+1.26$ & $+0.73$ & $+2.41$ \\
+E5 non-banks \code{ensemble} ($c^{*}=7.27$, $u=0.42$)        & $-6.85$ & $-8.81$  & $+0.68$ & $+0.29$ & $+1.54$ \\
+Banks \code{selected_market} ($c^{*}=10.16$, $u=0.57$)       & $-7.77$ & $-10.46$ & $+2.59$ & $+2.05$ & $+3.76$ \\
+\midrule
+Margin left for spread + impact, E5 \code{selected_market} & $-15.89$ & $-20.61$ & $+2.24$ & $+1.29$ & $+4.29$ \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\tabnote{Rates as of November 2026
+\citep{financeact2026,nse2026charges,zerodha2026charges}. STT is 0.1\% on each side
+of a delivery trade and 0.05\% on the sell side of a futures trade from 1 April 2026.
+It was 0.02\% from October 2024 to March 2026, which is most of our out-of-sample
+window, and 0.0125\% before that (floor 2.83\bps). Exchange charges are about
+0.00297\% per side in cash and 0.00173\% in futures (aggregators differ in the third
+significant figure). The DP charge is about INR~15.34 per scrip per delivery sale.
+Per-order brokerage is $\min(\text{INR }20, 0.03\%)$ per executed order. The turnover
+$u$ is implied by each book's reported net and break-even. Annualise by
+$\times 250$: $-8.93$\bps/day is about $-22\%$ a year.}
+\end{table}
+
+\paragraph{The miss is not 1.4\bps.} Measured against the reference, the pooled
+non-bank book misses nothing; it clears 6.5\bps{} by 1.37\bps. Measured against what
+the book would actually pay, the answer depends on the implementation.
+\begin{itemize}
+  \item \textbf{Cash delivery.} The book misses by 16--21\bps{} per round trip and
+  loses about 9--12\bps{} a day (roughly $-22\%$ to $-29\%$ a year) even with free
+  brokerage and no spread. STT alone, at 20\bps, is 2.5 times the break-even. This is
+  the version a retail reader is most likely to imagine, and the short leg is not
+  even available in it.
+  \item \textbf{Futures, today.} The statutory floor plus per-order brokerage is
+  6.58\bps. The 6.5\bps{} reference is therefore not a generous allowance; it is
+  roughly the floor, with \emph{nothing} left for spread, impact or the monthly roll.
+  The pooled non-bank book has 1.29\bps{} per round trip to cover all three. Any
+  real round-trip spread on a market order uses that up.
+  \item \textbf{Futures, historically.} At the 0.02\% STT that applied for most of the
+  out-of-sample window, the floor was 3.58\bps{} and the margin 4.3\bps. The 2026 STT
+  increase alone moved the non-bank book from plausible to marginal, before any
+  change in the signal.
+\end{itemize}
+Capacity adds a second constraint. Bank futures lots are worth INR~4--10 lakh, so a
+balanced $k=3$ book needs roughly INR~50 lakh to 1 crore of gross capital. At that
+size, per-order brokerage is negligible, but the spread and impact we cannot measure
+are not.
+
+% ===========================================================================
+\section{Edge-to-Cost Term Structure}
+\label{sec:termstructure}
+
+Table~\ref{tab:e1} measures gross edge on the 12-bank panel at horizons from 1 minute
+to 5 days under a single protocol. Cross-sectional (XS) books trade the top and bottom
+3 of 12 stocks against the cross-sectional mean. Time-series (TS) books trade the top
+10\% of $|$signal$|$. ``Recent'' means from 2025-01-01. Both panels have the same
+eight columns.
+
+\begin{table}[!htbp]
+\centering
+\caption{Gross edge by horizon, 12 banks, raw returns (E1). Edges in bps per period.}
+\label{tab:e1}
+\footnotesize
+\begin{tabular}{lrrrrrrr}
+\toprule
+ & Mean & XS IC & \multicolumn{2}{c}{XS edge} & \multicolumn{2}{c}{TS edge} & XS full \\
+\cmidrule(lr){4-5}\cmidrule(lr){6-7}
+Horizon & $|$move$|$ & ($t$) & Full & Recent & Full & Recent & $\div$ 6.5 \\
+\midrule
+\multicolumn{8}{l}{\emph{Panel A: own-horizon reversal} (\code{rev_h})} \\
+1 min  & 4.9   & 0.076 (134.9)   & 0.50  & 0.31  & 0.61   & 0.40    & 0.08 \\
+5 min  & 10.8  & 0.048 (38.6)    & 0.48  & 0.23  & 0.99   & 0.19    & 0.07 \\
+15 min & 18.5  & 0.026 (12.3)    & 0.18  & 0.10  & 0.05   & 0.02    & 0.03 \\
+30 min & 26.3  & 0.017 (5.5)     & 0.09  & 0.22  & $-0.75$ & $-0.26$ & 0.01 \\
+60 min & 36.6  & 0.013 (2.8)     & $-0.04$ & 0.36 & $-1.67$ & $-0.78$ & $-0.01$ \\
+12:15 $\to$ close & 64.1 & $-0.006$ ($-0.6$) & $-1.94$ & 0.67 & $-11.61$ & $-6.51$ & $-0.30$ \\
+\textbf{1 day} & \textbf{128.6} & \textbf{0.050 (5.1)} & \textbf{7.26} & \textbf{6.55} & 19.59 & 17.82 & \textbf{1.12} \\
+2 day  & 184.4 & 0.045 (3.3)     & 5.73  & 0.22  & 27.98  & 45.81   & 0.88 \\
+3 day  & 226.0 & 0.041 (2.4)     & 8.56  & 12.16 & $-11.50$ & $\mathbf{-59.28}$ & 1.32 \\
+5 day  & 298.2 & 0.055 (2.4)     & 14.91 & 9.21  & 21.42  & $\mathbf{-52.80}$ & 2.29 \\
+\addlinespace
+\multicolumn{8}{l}{\emph{Panel B: 30-minute reversal} (\code{rev_30m})} \\
+1 min  & 4.9   & 0.029 (55.4)    & 0.18  & 0.11  & 0.19   & 0.12    & 0.03 \\
+5 min  & 10.8  & 0.026 (21.0)    & 0.21  & 0.09  & 0.20   & $-0.04$ & 0.03 \\
+15 min & 18.5  & 0.020 (9.5)     & 0.12  & 0.07  & $-0.15$ & $-0.30$ & 0.02 \\
+30 min & 26.3  & 0.017 (5.5)     & 0.09  & 0.22  & $-0.75$ & $-0.26$ & 0.01 \\
+60 min & 36.6  & 0.012 (2.6)     & $-0.04$ & 0.31 & 0.20  & $-0.46$ & $-0.01$ \\
+12:15 $\to$ close & 64.1 & 0.007 (0.6) & 0.31 & 0.89 & $-3.79$ & 2.06 & 0.05 \\
+\textbf{1 day} & \textbf{128.6} & \textbf{0.060 (6.2)} & \textbf{9.03} & \textbf{7.07} & 7.02 & $-7.31$ & \textbf{1.39} \\
+2 day  & 184.4 & 0.057 (4.4)     & 9.49  & 11.05 & 2.48   & 15.93   & 1.46 \\
+3 day  & 226.0 & 0.041 (2.5)     & 9.21  & 6.05  & 21.92  & $-11.93$ & 1.42 \\
+5 day  & 298.2 & 0.056 (2.8)     & 19.84 & 3.19  & 19.76  & $\mathbf{-75.79}$ & 3.05 \\
+\bottomrule
+\end{tabular}
+\tabnote{At 30 minutes, \code{rev_h} and \code{rev_30m} are the same signal. Market-residual returns
+(not shown) give intraday TS edges of at most 0.12$\times$ cost.}
+\end{table}
+
+Intraday XS edge is at most 0.50\bps, and intraday TS edge at most 0.99\bps, even
+though $t$-statistics reach 135. Multi-day TS books are unstable. They look
+attractive over the full sample (\code{rev_h} 2-day $+28.0$, 5-day $+21.4$\bps), but
+in 2025--2026 the 3- and 5-day TS edges turn sharply negative ($-59.3$ and
+$-52.8$\bps{} for \code{rev_h}, and $-75.8$\bps{} at 5 days for \code{rev_30m}). Only
+the 1-day XS horizon clears 6.5\bps{} gross in both the full and recent samples, for
+both signals (7.26 and 6.55; 9.03 and 7.07). That horizon is the daily book of
+Sections~\ref{sec:e5} and~\ref{sec:banks}.
+
+Trained intraday models hit the same cost wall. On the 12-bank panel, LightGBM and
+logistic regression both rank 15-minute returns reliably over 43 walk-forward months,
+yet every intraday trading variant fails after costs; Appendix~\ref{sec:intraday}
+reports those tests.
+
+% ===========================================================================
+\section{Supporting Evidence from the Bank Panel}
+\label{sec:banks}
+
+The bank books came out of a classical sweep. Intraday momentum, opening-gap fade,
+5-minute residual reversal, noise-area breakout, daily OU stat-arb, PSU pairs and
+overnight drift all failed after costs. The \code{last30} family was chosen after
+looking at a full-sample IC table, so the bank out-of-sample period
+(2024-07-01 to 2026-10-05, 556 days) is contaminated
+(Table~\ref{tab:hierarchy}). We report it as supporting evidence only.
+
+\begin{table}[!htbp]
+\centering
+\caption{Daily cross-sectional reversal books, 12 banks (contaminated out-of-sample
+period).}
+\label{tab:banks}
+\footnotesize
+\begin{adjustbox}{max width=\textwidth}
+\begin{tabular}{lrrrrrr}
+\toprule
+ & Break-even & OOS gross & OOS net SR & OOS net & DSR, 156 & Perm.\ $p$ \\
+Book & (bps) & SR ($t$) & (@ 6.5) & bps/d ($t$) & trials (1{,}378) & (OOS) \\
+\midrule
+\code{selected_market} (\code{last30}, $k$ 3/5, market) & \textbf{10.16} & 1.46 (2.01) & 0.53 & $+2.09$ (0.73) & -- & 0.010 \\
+\code{selected_limit} (\code{last30}, $k$ 3/5, limit)   & \textbf{10.73} & 1.60 (2.15) & 0.62 & $+2.42$ (0.83) & \textbf{0.161} (0.072) & 0.075 \\
+\code{ensemble} (36 market configs)                     & \textbf{11.68} & 1.53 (2.16) & 0.69 & $+2.18$ (0.97) & \textbf{0.188} (0.088) & 0.015 \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\tabnote{DSR is the deflated Sharpe ratio of out-of-sample net returns. The headline
+deflates over the 156-configuration classical grid that produced the book. The figure
+in parentheses deflates over all 1,378 project trials and is a worst-case
+sensitivity. The probabilistic Sharpe ratio against zero is 0.818 (selected) and 0.844
+(ensemble). ``Perm.\ $p$'' is the 200-draw within-day permutation test (E4, E10).}
+\end{table}
+
+\paragraph{Multiple testing (E2).} On out-of-sample net returns across the 156-config
+grid, White's Reality Check gives $p=0.035$ and Hansen's SPA gives $p=0.086$. CSCV PBO
+over 954 days is 0.432. The deflated Sharpe ratio is 0.16 for the selected book and
+0.19 for the ensemble. That is the relevant headline: the probability that the true
+Sharpe exceeds the best that 156 random configurations would show is low. The
+1,378-trial figure (0.07--0.09) adds the M4, M5, triple-barrier, move-gate and
+short-horizon trials. Those trials differ in target, horizon and holding period, and
+do not form a coherent family for deflating one daily Sharpe. We show it only as a
+worst case, and none of our conclusions depends on it.
+
+\paragraph{Factor attribution (E6).} Table~\ref{tab:factor} regresses daily
+out-of-sample PnL on NIFTYBANK, NIFTY50, a PSU-minus-private bank factor and a generic
+1-day cross-sectional reversal factor (HAC, 5 lags). Twenty-nine percent of the
+ensemble's variance loads on generic reversal ($t=5.46$) and the PSU tilt ($t=3.06$).
+Net alpha after those factors is $-0.03$\bps/day.
+
+\begin{table}[!htbp]
+\centering
+\caption{Factor attribution of out-of-sample bank PnL, $n=556$ (E6).}
+\label{tab:factor}
+\footnotesize
+\begin{tabular}{lrrrrrr}
+\toprule
+ & Raw mean & Market-only & Full-factor & PSU$-$private & XS reversal & \\
+Book & (bps/d) & $\alpha$ ($t$) & $\alpha$ ($t$) & $\beta$ ($t$) & $\beta$ ($t$) & $R^2$ \\
+\midrule
+\code{selected_limit} gross & 6.27 & 6.24 (2.15) & 5.10 (1.69) & 0.056 (1.50) & 0.151 (2.19) & 0.058 \\
+\code{selected_limit} net   & 2.42 & 2.39 (0.83) & \textbf{1.26 (0.42)} & 0.056 (1.49) & 0.150 (2.18) & 0.058 \\
+\code{ensemble} gross       & 4.89 & 4.86 (2.14) & 2.66 (1.25) & 0.097 (3.08) & 0.284 (5.50) & 0.290 \\
+\code{ensemble} net         & 2.18 & 2.15 (0.96) & \textbf{$-0.03$ ($-0.01$)} & 0.095 (3.06) & 0.281 (5.46) & 0.289 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Forward check (E9).} In the 11 sessions after the freeze (6 to 21 October
+2026), the selected book (\code{selected_limit}) returned $-16.84$\bps{} a day net ($t=-1.82$) and the
+ensemble returned $+1.80$\bps{} a day ($t=0.17$). With $n=11$, this confirms only that the
+pipeline runs.
+
+% ===========================================================================
+\section{A Closing-Window Effect, and the Closing Auction}
+\label{sec:closing}
+
+\subsection{The signal exists only at the decision bar (E4)}
+
+\begin{table}[!htbp]
+\centering
+\caption{Decision-bar placebos, 12 banks, 375-bar clock (E4).}
+\label{tab:placebo}
+\small
+\begin{tabular}{lrrrr}
+\toprule
+Decision bar & Daily XS IC & NW $t$ & Selected net OOS SR & Ensemble net OOS SR \\
+\midrule
+\textbf{15:19 (original, $-11$ min)} & \textbf{0.063} & \textbf{5.60} & \textbf{0.62} & \textbf{0.69} \\
+15:04 ($-15$ min)  & 0.023    & 2.06    & 0.04    & $-0.23$ \\
+14:19 ($-60$ min)  & 0.019    & 1.52    & $-0.70$ & $-0.45$ \\
+13:19 ($-120$ min) & 0.002    & 0.14    & $-1.63$ & $-0.79$ \\
+12:19 ($-180$ min) & $-0.001$ & $-0.12$ & $-1.47$ & $-0.53$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Moving the decision 15 minutes earlier cuts the IC by nearly two-thirds, and by 13:19
+the signal is gone (Table~\ref{tab:placebo}). This is a closing-window effect, not a
+general intraday reversal.
+
+\subsection{Execution timing and bid-ask bounce (E11)}
+
+\begin{table}[!htbp]
+\centering
+\caption{Execution-price sensitivity, 12 banks (E11). Market orders, 6.5\,bps, no
+carry. Pre-break: 511 days to 2026-07-31. Post-break: 44 days from 2026-08-03.}
+\label{tab:e11}
+\footnotesize
+\begin{adjustbox}{max width=\textwidth}
+\begin{tabular}{lllrrrr}
+\toprule
+Book & Execution price & Window & Break-even (bps) & Gross (bps/d) & Net @ 6.5 (bps/d) & Net SR \\
+\midrule
+\code{selected_market} & Decision bar (15:19) & Pre-break & \textbf{10.07} & 5.78 & $+2.05$ & $+0.51$ \\
+\code{selected_market} & \textbf{Last bar (15:29)} & Pre-break & \textbf{3.24} & \textbf{1.86} & \textbf{$-1.86$} & \textbf{$-0.46$} \\
+\code{selected_market} & Official close (VWAP, non-exec.) & Pre-break & 1.41 & 0.81 & $-2.91$ & $-0.73$ \\
+\addlinespace
+\code{ensemble} & Decision bar (15:19) & Pre-break & \textbf{11.75} & 4.97 & $+2.22$ & $+0.69$ \\
+\code{ensemble} & \textbf{Last bar (15:29)} & Pre-break & \textbf{5.51} & \textbf{2.33} & \textbf{$-0.42$} & \textbf{$-0.13$} \\
+\addlinespace
+\code{selected_market} & \textbf{Decision bar (15:04)} & Post-break & 13.22 & 7.26 & \textbf{$+3.69$} & \textbf{$+1.62$} \\
+\code{selected_market} & Last bar (15:14) / CAS close & Post-break & 12.13 / 10.03 & 6.66 / 5.51 & $+3.09$ / $+1.94$ & $+1.25$ / $+0.69$ \\
+\code{ensemble} & Decision bar (15:04) & Post-break & 14.30 & 5.72 & $+3.12$ & $+1.56$ \\
+\code{ensemble} & Last bar (15:14) / CAS close & Post-break & 13.15 / 13.88 & 5.26 / 5.55 & $+2.66$ / $+2.95$ & $+1.33$ / $+1.24$ \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\tabnote{All execution prices are cash-market prices (minute bars or NSE official/CAS
+closes). After 3 August 2026, cash--futures daily tracking error widened from 19.1 to
+46.7\bps{} SD (Section~\ref{sec:cas}), making cash prices a noisier proxy for a live
+futures book during the 44-session post-break window (Sharpe SE $\approx 2.4$).}
+\end{table}
+
+Before the break, waiting ten minutes, from 15:19 to the last bar at 15:29, removes
+68\% of \code{selected_market}'s gross edge (5.78 to 1.86\bps/day). Two mechanisms are
+consistent with this. One is closing-VWAP benchmarking and dealer inventory unwinding,
+since before CAS the official close was the 15:00--15:30 VWAP. The other is bid-ask
+bounce: sorting on bar-close returns buys names whose 15:19 bar printed at the bid and
+sells names that printed at the ask. E18 uses the 1-minute bars to separate the two.
+
+\subsection{Skipping the decision bar, and where the edge is earned (E18)}
+\label{sec:skipbar}
+
+E18 uses only the 512 out-of-sample sessions before the break, when the last bar is
+15:29. Bars are labelled by their start, so the 15:19 bar covers 15:19:00--15:19:59.
+Targets, rank rule and cost are those of E11. Its baseline reproduces E11 exactly
+(5.78\bps/day gross, break-even 10.07\bps, on E11's 511 days).
+
+\begin{table}[!htbp]
+\centering
+\caption{Skip-bar test and execution-time decay, 12 banks, \code{selected_market}
+(E18). Pre-break out-of-sample sessions ($n=512$), 6.5\,bps, no carry.}
+\label{tab:e18}
+\footnotesize
+\begin{tabular}{llrrrr}
+\toprule
+Signal & Execution & Gross (bps/d) & Break-even (bps) & Net @ 6.5 (bps/d) & IC \\
+\midrule
+Through 15:19 & 15:19 close (E11) & 5.76 & 10.05 & $+2.03$ & 0.05 \\
+Through 15:19 & 15:20 open        & 5.70 & 9.95  & $+1.98$ & 0.05 \\
+\textbf{Through 15:18} & \textbf{15:20 open (skips 15:19)}  & \textbf{5.44} & \textbf{9.43} & $\mathbf{+1.69}$ & 0.05 \\
+\textbf{Through 15:18} & \textbf{15:20 close (skips 15:19)} & \textbf{5.52} & \textbf{9.56} & $\mathbf{+1.77}$ & 0.05 \\
+\addlinespace
+Through 15:19 & 15:25 open  & 5.55 & 9.67 & $+1.82$ & 0.05 \\
+Through 15:19 & 15:28 close & 3.44 & 5.99 & $-0.29$ & 0.03 \\
+Through 15:19 & 15:29 open  & 3.52 & 6.13 & $-0.21$ & 0.03 \\
+Through 15:19 & 15:29 close (E11) & 1.85 & 3.23 & $-1.87$ & 0.02 \\
+\bottomrule
+\end{tabular}
+\tabnote{Every minute from 15:19 to 15:29, for both books and both signal times, is
+in \path{runs/paper/e18/report.md}; the \code{ensemble} book behaves the same way.}
+\end{table}
+
+\begin{itemize}
+  \item \textbf{Bounce at the decision bar is not the edge.} Computing the signal
+  through 15:18 and executing at 15:20, so that a whole bar separates the two, keeps
+  94--96\% of the gross edge (Table~\ref{tab:e18}); the \code{ensemble} keeps
+  92--94\%. The move from the 15:19 close to the 15:20 open is worth 0.08\bps/day.
+  \item \textbf{The edge is earned in the last five minutes of continuous trading.}
+  Executing at any point up to 15:25 costs at most 0.4\bps/day. After that the edge falls
+  quickly, and the last 60 seconds alone take 1.67\bps/day. Splitting each day's
+  return into additive log legs, the closing window (15:19 to the 15:29 close) earns
+  4.00\bps/day ($t=10.0$), of which 3.61 comes after 15:25. Overnight adds 3.46
+  ($t=2.6$) and the next session gives back 1.68 ($t=-0.6$).
+  \item \textbf{Bounce is strongest in the final bar, for every stock.} The
+  first-order autocorrelation of 1-minute returns is $-0.03$ at midday, about
+  $-0.14$ from 15:19 to 15:28, and $-0.28$ in the final bar. It is about the same for
+  names the book holds and names it does not.
+\end{itemize}
+The bars therefore rule out bounce in the 15:19 bar as the source of the edge. What
+remains is a reversal that plays out in the last five minutes before the close,
+consistent with pressure from the 15:00--15:30 closing-VWAP benchmark. Bounce still
+matters in one place: the final bar, where executing at the close rather than the
+open of 15:29 costs another 1.67\bps/day. Whether that last step is bounce or the end
+of the same reversal, bars cannot say.
+
+\subsection{The Closing Auction Session (3 August 2026) and its revision (7 December 2026)}
+\label{sec:cas}
+
+\paragraph{The rule change.} Under SEBI circular
+\path{HO/47/11/11(3)2025-MRD-POD2/I/2765/2026} \citep{sebi2026a} and NSE circulars
+\path{NSE/CMTR/74466} and \path{NSE/FAOP/74467} \citep{nse2026cas}, Phase~1 of the Closing Auction
+Session took effect on 3 August 2026 for F\&O-eligible stocks. Continuous trading now
+ended at 15:15 (360 bars). A 20-minute auction followed (15:15--15:35), with a
+reference price equal to the 15:00--15:15 VWAP and a single equilibrium closing price.
+F\&O trading was extended to 15:40, and the futures closing price became the VWAP of
+15:10--15:40.
+
+\paragraph{Microstructure shifts (E7).} The mean absolute gap between the last 1-minute
+bar and the official close rose 3.6 times, from 6.96 to 24.98\bps. Cash-futures daily
+tracking error widened from 19.1 to 46.7\bps{} SD. Median near-month bank futures
+turnover fell 35--45\% across all 12 names. Wider tracking error matters for the
+futures implementation of Section~\ref{sec:cost}: after the break, a futures book no
+longer closes at the cash price that the simulator trades.
+
+\paragraph{Banks stayed positive in Phase 1.} We had conjectured that CAS caused the
+July--October 2026 drawdown. That was wrong. The drawdown fell in the 20 sessions
+\emph{before} the break (2026-07-06 to 07-31: IC $-0.07$, ensemble $-16.9$\bps/day
+net). Over the 44 sessions after it, the bank books remained positive rather than
+vanishing: at the new 15:04 decision bar, \code{selected_market} earned net Sharpe
+1.62 ($+3.69$\bps/day, break-even 13.2\bps) with IC 0.056; executed at the auction
+price itself, it earned net Sharpe 0.69, and the ensemble 1.24. That direction is
+consistent with the effect moving with the new close, though with 44 sessions (Sharpe
+SE $\approx 2.4$, $t\approx 0.7$) and widened cash--futures tracking error it is far
+from conclusive.
+
+\paragraph{Non-banks turned negative.} Over the same window the 36 non-bank stocks were
+net-negative in every sector (Section~\ref{sec:e5}). Over 44--55 sessions the Sharpe
+standard error is 2.1--2.4, so neither post-break result is conclusive on its own.
+Their opposite signs are the most informative feature of this period.
+
+\paragraph{An A--B--A test.} Under SEBI circular
+\path{HO/47/11/11(3)2025-MRD-POD2/I/23843/2026} \citep{sebi2026b}, from 7 December 2026
+continuous trading returns to 15:30 (375 bars), the auction moves to 15:30--15:40, and
+expiring F\&O settles again on the 15:00--15:30 VWAP. The bank effect existed before
+CAS (A) and remained positive in the 44-session Phase~1 sample (B). The coming months
+(A again) are therefore a clean prospective test: a closing-window effect should
+return to the 15:19 bar. The hypotheses, thresholds, read dates and the rule for
+choosing a matched control set of non-F\&O stocks were frozen before 7 December in
+\path{docs/paper/preregistration_2026-12-07.md} (commit \texttt{1a238ff}; SHA-256
+\texttt{3526920d\ldots 1dacf}).
+
+% ===========================================================================
+\section{Threats to Validity}
+\label{sec:threats}
+
+\paragraph{Contamination.} Table~\ref{tab:hierarchy} lists what is and is not
+protected. The conclusions rest on the permutation audit, E5, E3 and the cost build-up.
+The bank books and the M5 follow-ups are not needed for any of them.
+
+\paragraph{Statistical power.} The standard error of an annualised Sharpe is about
+$\sqrt{(1+\mathrm{SR}^2/2)/\text{years}}$. Telling a Sharpe of 0.5 from zero at $t=2$
+takes about 15 years. Break-even costs, forecast-level tests and cross-sector
+replication therefore carry the argument, not net Sharpe.
+
+\paragraph{The audit's scope.} The audit measures return that the simulator produces
+under the null, given this engine and this fill rule. Daily i.i.d.\ score permutations
+match actual turnover when the signal has little day-to-day persistence (as for
+\code{last30}); for persistent signals with hysteresis bands, users should either
+scale $A$ by actual turnover or permute stock labels in fixed blocks
+(Section~\ref{sec:audit}). The audit does not measure queue priority directly;
+trade-through filters and E17's haircuts are only proxies. E17 measures adverse
+selection after the fill, but only against later bar prices, not against quotes. A
+market-order null near zero does not prove that market fills are realistic, only that
+they are not \emph{biased} in the direction of the signal.
+
+\paragraph{Costs.} Spread and impact are not measurable from OHLCV bars. The futures
+implementation adds roll costs and, after CAS, a timing mismatch between the cash
+auction and the 15:40 F\&O close. All of these make Section~\ref{sec:cost}
+conservative in the book's favour.
+
+\paragraph{Survivorship and vendor.} Universes use October 2026 membership, which
+likely biases a buy-the-losers reversal book upward (though probably by a small amount
+among liquid F\&O stocks over four years). All 1-minute bars come from one vendor.
+
+\paragraph{Excluded workstreams.} A news veto from an external pretrained text
+decision model (4,666 scored filings and articles) was dropped. A veto cannot
+rescue E3's $-3.28$\bps{} base strategy, its calibration was never checked, a
+pretrained model scoring 2022--2026 text faces training-cutoff leakage, and the news
+source had a 13-month gap. Implied-volatility comparisons and a model-free filing event
+study are separate projects.
+
+% ===========================================================================
+\section{Conclusions}
+\label{sec:conclusion}
+
+\begin{table}[!htbp]
+\centering
+\caption{Summary of break-even round-trip costs, against the futures floor (6.58\,bps)
+and the cash-delivery floor (23.76\,bps) of Table~\ref{tab:cost}.}
+\label{tab:summary}
+\footnotesize
+\begin{tabularx}{\textwidth}{Llrrl}
+\toprule
+Experiment / strategy & Horizon & Break-even (bps) & Net @ 6.5\,bps & Status / verdict \\
+\midrule
+E1 \code{rev_30m} XS (12 banks) & 1--60 min & \textbf{$\le 0.21$} & $\le -6.29$ bps & 0.01--0.03$\times$ cost \\
+E12 LightGBM (12 banks), top 1\% / gated & 15 min & \textbf{1.48 / 1.92} & $-4.58$ bps/tr & Mostly clean; logistic ranks equally \\
+E8 residual LGB hedged (13 stocks) & 15 min & \textbf{0.76} & $-12.97$ bps/tr & Hedge doubles cost \\
+M4 pilot LightGBM tuned (2 stocks) & 15 min & \textbf{1.25} & $-5.25$ bps/tr & Pilot \\
+E3 frozen triple barrier (13 stocks) & $\sim$75 min & \textbf{3.22} & $-3.28$ bps/tr & Clean; refutes hindsight cell \\
+E11 banks \code{selected_market} at 15:29 & 1--3 days & \textbf{3.24} & $-1.86$ bps/d & 68\% of edge gone \\
+E18 banks \code{selected_market}, 15:19 bar skipped & 1--3 days & \textbf{9.43} & $+1.69$ bps/d & 94\% of edge kept \\
+E5 Auto \code{selected_market} & 1--3 days & \textbf{5.67} & $-0.46$ bps/d & Clean; weak \\
+E5 non-banks EW \code{ensemble} & 1--3 days & \textbf{7.27} & $+0.32$ bps/d & Clean; $<$ 1\,bp over floor \\
+\textbf{E5 non-banks EW \code{selected_market}} & \textbf{1--3 days} & \textbf{7.87} & \textbf{$+0.77$ bps/d} & \textbf{Clean; 1.3\,bps over floor} \\
+E5 IT / Pharma \code{selected_market} & 1--3 days & \textbf{7.85 / 10.09} & $+0.76$ / $+2.06$ & Clean; net noise \\
+Banks \code{selected_market} & 1--3 days & \textbf{10.16} & $+2.09$ bps/d & Contaminated \\
+Banks \code{ensemble} & 1--3 days & \textbf{11.68} & $+2.18$ bps/d & Contaminated; factor $\alpha\approx0$ \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{Run the permutation audit first.} On our data, random scores earned half the
+Sharpe of the best classical book purely through bar-touch limit fills, and the
+artifact reproduces on 36 stocks the rule never saw (pooled null 0.86 under limit
+entry, $-0.05$ under market entry). Its size is the simulator's per-order fill gain
+times turnover, and a bid-ask bounce of the size the bars imply derives most of it
+(E16). How much of it a real queue would deliver still needs quote data. The
+audit costs $N$ backtest runs and needs no data the researcher does not already have.
+We think it should be a standard line in any backtest that fills passive orders from
+bars.
+
+\paragraph{The one surviving signal is real and too small.} A 15:19 cross-sectional
+reversal signal replicates on 36 unseen stocks: positive IC in every sector, a
+permutation $p$ of 0.005, and positive gross Sharpe in 17 of 18 book sizes. We claim
+the signal, not the strategy, because the book size was chosen on bank data. The
+frozen book's break-even of 7.87\bps{}, and the surface median of 6.9\bps, sit at
+most 1.3\bps{} above the statutory-plus-brokerage floor of the only feasible
+implementation, stock futures at 2026 STT, before any spread. They sit 16\bps{} or
+more below the floor of a cash book.
+
+\paragraph{Skill is not the constraint; cost is.} Across intraday horizons from 1 to 60
+minutes, gross edge stays well below the 6.5\bps{} cost reference
+(Section~\ref{sec:termstructure}). Appendix~\ref{sec:intraday} shows the same result
+for trained intraday models: a linear model matches a gradient booster in 15-minute
+rank skill, the extra capacity buys only calibration, and every intraday trading
+variant fails after costs.
+
+\paragraph{The edge is in the last five minutes, not the decision bar.} Skipping the
+15:19 bar keeps 94--96\% of the bank edge, and most of it is earned between 15:25 and
+15:29 (E18). That points to closing-benchmark pressure rather than bounce in the bar
+the signal is read from.
+
+\paragraph{The closing auction is an experiment, not an obituary.} The bank book
+stayed positive in the first 44 sessions of Phase~1 at the shifted decision bar
+(consistent with moving with the new close, though underpowered, while non-banks
+turned negative). The 7 December 2026 schedule change gives it a pre-registered
+A--B--A test.
+
+\section*{Reproducibility}
+The replication package is at
+\url{https://github.com/aakar-mutha/edge-vs-cost}. Its Data Availability
+Statement, \path{docs/DATA_AVAILABILITY.md}, documents every input. The NSE cash-market
+and F\&O bhavcopies are public and are re-downloaded by scripts in the package. The
+licensed Kotak Neo 1-minute bars are not redistributed, and the statement gives the steps
+to rebuild them. Without any vendor data,
+\path{scripts/paper/run_all.py} \texttt{-{}-mode synthetic} runs the full pipeline and the
+permutation audit on generated data.
+Experiments E1--E11 were generated from commit \texttt{828eb84}, with all 64 tests
+passing. E12--E18 and Figure~\ref{fig:null} are produced by
+\path{scripts/paper/e12_m4_panel.py}, \path{scripts/paper/e13_null_sectors.py},
+\path{scripts/paper/e14_surface.py}, \path{scripts/paper/e15_fill_spread.py},
+\path{scripts/paper/e16_synthetic_null.py},
+\path{scripts/paper/e17_fill_decomposition.py},
+\path{scripts/paper/e18_skipbar_decay.py} and \path{scripts/paper/fig_null.py}. The
+pre-registration of the A--B--A test is
+\path{docs/paper/preregistration_2026-12-07.md}, with its SHA-256 in the accompanying
+\path{.sha256} file. Each experiment writes a report to
+\path{runs/paper/e<N>/report.md}, and SHA-256 hashes of every script and output for
+E1--E18 are recorded in \path{runs/paper/MANIFEST.md}.
+
+% ===========================================================================
+\appendix
+
+\section{Intraday Forecast Skill Without Tradability}
+\label{sec:intraday}
+
+\subsection{A linear model matches the booster (E12; M4 pilot)}
+
+Table~\ref{tab:skill} reports 15-minute forecast skill over 43 walk-forward months
+(Section~\ref{sec:method}) on the 12-bank panel (E12) and the two-stock pilot (M4).
+Ranking skill is real: LightGBM's IC is positive in 42 of 43 months ($t=8.41$), and
+both models beat the class prior on log loss every month ($t\approx-21$). Yet logistic
+regression on the same 53 features ranks as well (IC gap 0.0015, $t=1.22$, $p=0.23$;
+IC IR 1.77 versus 1.73); LightGBM improves only calibration (log loss lower by 0.0027,
+$t=-10.1$). The pilot overstated the level (0.0536 to 0.0438 on 12 stocks), and panel
+IC halves from 0.066 in 2023 to 0.027 in 2026. Neither model pays 6.5\bps{}: at a fixed
+top-1\% $|$score$|$ cut, LightGBM earns 1.48\bps{} and logistic regression 0.71\bps{}
+gross per trade. Validation gating trades in only 5 of 43 months, earning 1.92\bps{}
+gross (LightGBM, 527 trades) and $-2.74$\bps{} (logistic, 708 trades).
+
+\begin{table}[!htbp]
+\centering
+\caption{Out-of-sample 15-minute forecast skill, 43 walk-forward test months.}
+\label{tab:skill}
+\footnotesize
+\begin{adjustbox}{max width=\textwidth}
+\begin{tabular}{llrrrrrr}
+\toprule
+Panel & Model & Mean IC & NW $t$ & IC IR & Months IC $>0$ & Log loss & Gross bps/tr, top 1\% \\
+\midrule
+\textbf{E12: 12 banks} & \textbf{LightGBM (M4 baseline params)} & \textbf{0.0438} & \textbf{8.41} & 1.73 & 97.7\% & \textbf{1.0672} & 1.48 \\
+                       & \textbf{Logistic regression}           & \textbf{0.0423} & \textbf{8.01} & 1.77 & 95.3\% & 1.0700 & 0.71 \\
+                       & Reversion ($-$\code{ret_15})           & 0.0187 & 5.98 & 0.98 & 83.7\% & -- & 0.93 \\
+                       & Momentum (\code{ret_15})               & $-0.0187$ & $-5.98$ & $-0.98$ & 16.3\% & -- & $-0.93$ \\
+\addlinespace
+M4 pilot (2 stocks) & LightGBM tuned      & 0.0536 & 7.37 & 1.41 & 90.7\% & 1.0718 & -- \\
+                    & LightGBM baseline   & 0.0520 & 6.74 & 1.36 & 90.7\% & 1.0721 & -- \\
+                    & Logistic regression & 0.0535 & 7.20 & 1.50 & 95.3\% & 1.0752 & -- \\
+                    & Reversion ($-$\code{ret_15}) & 0.0235 & 5.00 & 0.80 & 81.4\% & -- & -- \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\tabnote{IC: per-month Spearman correlation between the up-minus-down probability
+and the 15-minute forward return. ``Top 1\%'': mean test gross bps per trade at a fixed
+top-1\% $|$score$|$ cut, with no validation gate. E12 LightGBM uses the M4 baseline
+parameters and is not re-tuned. E12 paired tests over 43 folds (Newey--West),
+LightGBM minus logistic: IC $+0.0015$ ($t=1.22$, $p=0.23$); log loss $-0.0027$
+($t=-10.1$). E12 IC by year, LightGBM / logistic: 2022 0.052 / 0.056; 2023 0.066 /
+0.066; 2024 0.039 / 0.039; 2025 0.032 / 0.028; 2026 0.027 / 0.025.}
+\end{table}
+
+\subsection{Every intraday trading variant fails after costs}
+
+Table~\ref{tab:intraday} summarises every intraday ML trading variant across E12, M4,
+M5, E3 and E8; every clean or walk-forward variant loses money at 6.5\bps{}.
+
+\begin{table}[!htbp]
+\centering
+\caption{Intraday trading variants: break-even cost and net performance at 6.5\,bps.}
+\label{tab:intraday}
+\footnotesize
+\begin{tabularx}{\textwidth}{Lrrrrl}
+\toprule
+Study / strategy & Trades & Break-even (bps) & Gross (bps/tr) & Net @ 6.5 (bps/tr) & Verdict \\
+\midrule
+\textbf{E12 LightGBM, 12 banks (validation-gated)} & \textbf{527} & \textbf{1.92} & $+1.92$ & $-4.58$ & Flat 38 of 43 months \\
+E12 logistic regression, 12 banks & 708 & $<0$ & $-2.74$ & $-9.24$ & Flat 38 of 43 months \\
+M4 pilot LightGBM tuned (2 stocks) & $\sim$257 & \textbf{1.25} & $+1.25$ & $-5.25$ & Always-flat wins \\
+M5 13 stocks, 33 exits (hold to close) & 540 & \textbf{$\sim$3.4} & $+3.3$ & $-3.0$ & Dynamic exits trade less \\
+M5 short holds (1--4 min models) & -- & \textbf{0.2--2.3} & $+0.2$ to $+2.3$ & $-4.2$ to $-7.1$ & Edge $\approx$ 5\% of $|$move$|$ \\
+M5 triple barrier, hindsight cell & 586 & \textbf{9.60} & $+9.60$ & $+3.10$ & Overfit (SPA $p=0.859$) \\
+\textbf{E3 frozen triple barrier, 41 folds} & \textbf{5{,}618} & \textbf{3.22} & \textbf{$+3.22$} & \textbf{$-3.28$} ($t=-2.99$) & \textbf{Refuted} \\
+E8 residual LGB, unhedged / hedged & 1{,}910 & \textbf{0.22 / 0.76} & $+0.22$ / $+0.76$ & $-6.28$ / $-12.97$ & Hedge $\approx$ 13.7\,bps cost \\
+\bottomrule
+\end{tabularx}
+\tabnote{The M5 hindsight cell (\code{tb2_60}, $q=5\%$, \code{tp3/sl2/max375}) was
+picked on May--October 2026 from 396 cells. White's Reality Check gives $p=0.894$ and
+SPA gives $p=0.859$ across that grid. E3 walks the same cell forward over the 41 earlier
+months, where it is positive in 11 of 42 months. Hedging the index leg in E8 raises
+cost to $6.5(1+\beta)\approx13.7$\bps.}
+\end{table}
+
+% ===========================================================================
+\bibliographystyle{plainnat}
+\bibliography{references}
+
+\end{document}

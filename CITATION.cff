@@ -1,0 +1,52 @@
+cff-version: 1.2.0
+message: "If you use this code or these results, please cite the paper and this repository as below."
+type: software
+title: "Random Scores Earn a Sharpe of 0.75: A Permutation Audit for Bar-Level Backtests, and the Edge-versus-Cost Gap in NSE Equities"
+abstract: >-
+  We run a cheap audit on our own backtests. Each day we randomly permute the scores
+  across stocks and re-run the backtest unchanged. The resulting Sharpe ratio is what the
+  simulator produces when there is no signal. For a daily reversal book entered with
+  passive limit orders that fill when a 1-minute bar touches the limit, 200 permutations
+  earn a mean out-of-sample gross Sharpe of 0.75 on 12 NSE banks, nearly half of the
+  actual book's 1.60. Under market entry the same null is 0.11. Across sectors the null
+  varies fivefold and equals the simulator's per-order fill gain times turnover. On
+  synthetic 1-minute bars a bar-calibrated bid-ask bounce reproduces 77% of the real null.
+  The audit needs no data beyond the backtest and carries over to any simulator that
+  fills passive orders on bar touches. The reversal signal, frozen on banks and applied to
+  36 unseen IT, Auto and Pharma F&O stocks, earns a pooled gross Sharpe of 1.84 (t=2.76)
+  but breaks even at only 7.87 bps per round trip, against roughly 6.6 bps of statutory
+  charges and brokerage for a futures implementation.
+authors:
+  - family-names: Mutha
+    given-names: Aakar
+version: 0.1.0
+license: MIT
+repository-code: "https://github.com/aakar-mutha/edge-vs-cost"
+url: "https://github.com/aakar-mutha/edge-vs-cost"
+keywords:
+  - backtest overfitting
+  - permutation test
+  - limit-order fill bias
+  - transaction costs
+  - short-term reversal
+  - closing auction
+  - National Stock Exchange of India
+preferred-citation:
+  type: article
+  title: "Random Scores Earn a Sharpe of 0.75: A Permutation Audit for Bar-Level Backtests, and the Edge-versus-Cost Gap in NSE Equities"
+  authors:
+    - family-names: Mutha
+      given-names: Aakar
+  year: 2026
+  month: 11
+  license: CC-BY-4.0
+  url: "https://github.com/aakar-mutha/edge-vs-cost"
+  repository-code: "https://github.com/aakar-mutha/edge-vs-cost"
+  keywords:
+    - backtest overfitting
+    - permutation test
+    - limit-order fill bias
+    - transaction costs
+    - short-term reversal
+    - closing auction
+    - National Stock Exchange of India

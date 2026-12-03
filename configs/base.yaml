@@ -1,0 +1,52 @@
+# Kotak neosymbol = "{segment}|{token}". Equity tokens are NSE exchange tokens; indices use the
+# index name. Verified 2026-10-05 against historical_data prices (scrip-master lookup needs a
+# post-login baseUrl + access token, so tokens are pinned here instead).
+symbols:
+  BAJFINANCE: {segment: nse_cm, token: "317"}
+  IDFCFIRSTB: {segment: nse_cm, token: "11184"}
+  # Remaining Nifty Bank constituents (tokens verified 2026-10-07 against nse_fo futures prices)
+  HDFCBANK:   {segment: nse_cm, token: "1333"}
+  ICICIBANK:  {segment: nse_cm, token: "4963"}
+  SBIN:       {segment: nse_cm, token: "3045"}
+  KOTAKBANK:  {segment: nse_cm, token: "1922"}
+  AXISBANK:   {segment: nse_cm, token: "5900"}
+  INDUSINDBK: {segment: nse_cm, token: "5258"}
+  BANKBARODA: {segment: nse_cm, token: "4668"}
+  PNB:        {segment: nse_cm, token: "10666"}
+  AUBANK:     {segment: nse_cm, token: "21238"}
+  FEDERALBNK: {segment: nse_cm, token: "1023"}
+  CANBK:      {segment: nse_cm, token: "10794"}
+  # Index context (plan §3.2); volume is always 0 for indices
+  NIFTY50:   {segment: nse_cm, token: "Nifty 50"}
+  NIFTYBANK: {segment: nse_cm, token: "Nifty Bank"}
+
+fetch:
+  interval: 1min
+  window_days: 30          # Kotak max per request for 1/3/5min
+  min_seconds_between_calls: 2.5
+  max_retries: 6
+  stop_after_empty_windows: 2   # consecutive empty windows => reached the start of history
+
+session:
+  tz: Asia/Kolkata
+  first_bar: "09:15"
+  # Last continuous-trading bar start, by date. From 2026-08-03 F&O stocks show 360 bars
+  # (09:15-15:14) and indices only a stray 15:15 + 15:29 bar after that -- a closing-session
+  # change. Bars after last_bar are dropped, never padded.
+  last_bar:
+    - {from: null,         last_bar: "15:29"}   # 375 bars
+    - {from: "2026-08-03", last_bar: "15:14"}   # 360 bars
+  max_missing_frac: 0.05
+
+label:
+  horizon_minutes: 15
+  round_trip_cost_bps: 6.5
+  k: 1.0
+
+cv:
+  train_months: 12
+  val_months: 1
+  test_months: 1
+  step_months: 1
+  embargo_days: 1
+  holdout_months: 3

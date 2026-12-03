@@ -1,0 +1,2 @@
+symbol,ex_date,price_factor,note
+BAJFINANCE,2025-06-16,10,"1:2 sub-division + 4:1 bonus (verify ex-date against NSE); price/10, volume*10"

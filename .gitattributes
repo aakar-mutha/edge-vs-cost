@@ -1,0 +1,14 @@
+# Normalise text files to LF in the repository.
+* text=auto eol=lf
+*.bat text eol=crlf
+*.png binary
+*.pdf binary
+
+# Pre-registration: byte-exact (its SHA-256 is published); never convert line endings.
+docs/paper/preregistration_2026-12-07.md -text
+docs/paper/preregistration_2026-12-07.sha256 -text
+
+# Published outputs and the sector config are stored byte-exact (several were written with
+# CRLF on Windows), so the SHA-256 prefixes in runs/paper/MANIFEST*.md verify on any checkout.
+runs/paper/** -text
+configs/sectors.yaml -text

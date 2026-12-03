@@ -1,0 +1,30 @@
+{
+  "title": "Random Scores Earn a Sharpe of 0.75: A Permutation Audit for Bar-Level Backtests, and the Edge-versus-Cost Gap in NSE Equities",
+  "upload_type": "software",
+  "description": "<p>Replication code, manuscript and replication reports for the paper.</p><p>We run a cheap audit on our own backtests. Each day we randomly permute the scores across stocks and re-run the backtest unchanged. The resulting Sharpe ratio is what the simulator produces when there is no signal. For a daily reversal book entered with passive limit orders that fill when a 1-minute bar touches the limit, 200 permutations earn a mean out-of-sample gross Sharpe of 0.75 on 12 NSE banks, nearly half of the actual book's 1.60. Under market entry the same null is 0.11. Across sectors the null varies fivefold and equals the simulator's per-order fill gain times turnover. On synthetic 1-minute bars a bar-calibrated bid-ask bounce reproduces 77% of the real null. The audit needs no data beyond the backtest and carries over to any simulator that fills passive orders on bar touches. The reversal signal, frozen on banks and applied to 36 unseen IT, Auto and Pharma F&amp;O stocks, earns a pooled gross Sharpe of 1.84 (t=2.76) but breaks even at only 7.87 bps per round trip, against roughly 6.6 bps of statutory charges and brokerage for a futures implementation.</p><p>Source code is MIT-licensed (LICENSE-CODE); the manuscript, documentation, figures and replication reports are CC BY 4.0 (LICENSE-TEXT). Market data is not included. Research use only; not investment advice.</p>",
+  "creators": [
+    {
+      "name": "Mutha, Aakar"
+    }
+  ],
+  "keywords": [
+    "backtest overfitting",
+    "permutation test",
+    "limit-order fill bias",
+    "transaction costs",
+    "short-term reversal",
+    "closing auction",
+    "National Stock Exchange of India"
+  ],
+  "license": "MIT",
+  "access_right": "open",
+  "version": "0.1.0",
+  "language": "eng",
+  "related_identifiers": [
+    {
+      "identifier": "https://github.com/aakar-mutha/edge-vs-cost",
+      "relation": "isSupplementTo",
+      "scheme": "url"
+    }
+  ]
+}

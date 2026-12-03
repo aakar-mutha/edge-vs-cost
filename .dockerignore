@@ -1,0 +1,14 @@
+.git/
+.venv/
+venv/
+cpp/build/
+/data/
+/logs/
+.env
+.pytest_cache/
+**/__pycache__/
+*.pyc
+*.parquet
+*.pkl
+*.log
+runs/paper/e16_standalone/

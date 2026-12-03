@@ -1,0 +1,19 @@
+Licensing for edge-vs-cost
+Copyright (c) 2026 Aakar Mutha
+
+This repository is dual-licensed:
+
+1. Source code -- everything under src/, cpp/, scripts/, tests/ and configs/, plus build
+   and tooling files (pyproject.toml, uv.lock, Dockerfile, .github/) -- is licensed under
+   the MIT License. See LICENSE-CODE.
+
+2. The manuscript, documentation, figures and replication reports -- everything under
+   docs/ and runs/paper/ -- are licensed under the Creative Commons Attribution 4.0
+   International License (CC BY 4.0). See LICENSE-TEXT.
+
+Market data is not included and is not covered by either license. Data obtained from
+NSE or any vendor remains subject to that provider's own terms.
+
+Research use only. Nothing in this repository is investment advice, a recommendation
+to trade, or an offer of any financial product. Backtest results are hypothetical and
+do not guarantee future performance. Use the code and findings at your own risk.
