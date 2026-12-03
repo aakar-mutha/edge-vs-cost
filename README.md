@@ -7,7 +7,7 @@
 [![CI](https://github.com/aakar-mutha/edge-vs-cost/actions/workflows/ci.yml/badge.svg)](https://github.com/aakar-mutha/edge-vs-cost/actions/workflows/ci.yml)
 [![Code: MIT](https://img.shields.io/badge/code-MIT-blue.svg)](LICENSE-CODE)
 [![Text: CC BY 4.0](https://img.shields.io/badge/text-CC%20BY%204.0-lightgrey.svg)](LICENSE-TEXT)
-[![DOI](https://img.shields.io/badge/DOI-10.5281%2Fzenodo.XXXXXXX-blue.svg)](https://doi.org/10.5281/zenodo.XXXXXXX) <!-- TODO: replace with the Zenodo DOI minted from the v1.0.0 GitHub release -->
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24781175.svg)](https://doi.org/10.5281/zenodo.24781175)
 
 ---
 
@@ -290,12 +290,15 @@ Dual-licensed; see [`LICENSE`](LICENSE).
   year   = {2026},
   note   = {Working paper. Replication package:
             \url{https://github.com/aakar-mutha/edge-vs-cost},
-            doi:10.5281/zenodo.XXXXXXX}
+            doi:10.5281/zenodo.24781175}
 }
 ```
 
 Citation metadata is in [`CITATION.cff`](CITATION.cff) (GitHub's *Cite this repository*) and
-[`.zenodo.json`](.zenodo.json). The DOI will be added with the `v1.0.0` release (see [`docs/PREREGISTRATION_GUIDE.md`](docs/PREREGISTRATION_GUIDE.md#option-c-archival-doi-and-preprint-github-release--zenodo-arxiv-ssrn)).
+[`.zenodo.json`](.zenodo.json). Concept DOI (all versions):
+[`10.5281/zenodo.24781175`](https://doi.org/10.5281/zenodo.24781175); `v1.0.0` snapshot
+archived 2026-12-03 (including the frozen pre-registration):
+[`10.5281/zenodo.24781176`](https://doi.org/10.5281/zenodo.24781176).
 
 ---
 

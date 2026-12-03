@@ -21,6 +21,15 @@ authors:
     given-names: Aakar
     orcid: "https://orcid.org/0009-0001-4041-0878"
 version: 1.0.0
+date-released: "2026-12-03"
+doi: "10.5281/zenodo.24781175"
+identifiers:
+  - type: doi
+    value: "10.5281/zenodo.24781175"
+    description: "Zenodo concept DOI (all versions)"
+  - type: doi
+    value: "10.5281/zenodo.24781176"
+    description: "Zenodo version DOI for v1.0.0 (archived 2026-12-03)"
 license: MIT
 repository-code: "https://github.com/aakar-mutha/edge-vs-cost"
 url: "https://github.com/aakar-mutha/edge-vs-cost"
